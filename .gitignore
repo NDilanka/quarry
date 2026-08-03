@@ -1,0 +1,23 @@
+/target
+**/target
+node_modules/
+dist/
+.DS_Store
+Thumbs.db
+
+# Tauri build output
+desktop/src-tauri/gen/
+desktop/src-tauri/target/
+
+# Secrets — NEVER commit. Updater keys live in GitHub Actions secrets + an offline backup.
+*.pem
+*.key
+*.p12
+*.pfx
+.env
+.env.*
+!.env.example
+
+# Local scratch
+/scratch
+/bench-vault

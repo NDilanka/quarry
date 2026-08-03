@@ -1,0 +1,10 @@
+# The vault format is a byte-level contract: frontmatter round-trips must be
+# byte-identical, and note files are always LF. Never let git rewrite line
+# endings on checkout, on any platform.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.icns binary
+Cargo.lock linguist-generated

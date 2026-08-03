@@ -1,0 +1,36 @@
+[workspace]
+resolver = "2"
+members = ["core"]
+# "cli" joins the workspace in Wave 7 (P5) — it is the Wayland hotkey fallback.
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+license = "MIT"
+repository = "https://github.com/quarry-app/quarry"
+authors = ["Quarry contributors"]
+
+[workspace.dependencies]
+quarry-core = { path = "core" }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml_ng = "0.10"
+thiserror = "2"
+chrono = { version = "0.4", features = ["serde"] }
+ulid = "1"
+blake3 = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+notify = "7"
+notify-debouncer-full = "0.4"
+walkdir = "2"
+rand = "0.8"
+tempfile = "3"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

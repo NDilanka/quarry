@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  core:
+    name: core (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --workspace
+
+  # Guard rail: core/ must never gain a GUI dependency. The whole point of the
+  # crate is that it is testable without one.
+  core-purity:
+    name: core has no tauri dependency
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Assert quarry-core does not depend on tauri
+        run: |
+          cargo tree -p quarry-core -e normal > tree.txt
+          if grep -qiE '(^|[^a-z-])tauri' tree.txt; then
+            echo "::error::quarry-core gained a tauri dependency. core/ must stay GUI-free."
+            grep -inE 'tauri' tree.txt
+            exit 1
+          fi
+          echo "core is clean"
