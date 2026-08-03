@@ -459,3 +459,97 @@ fn write_note_stamp_advances() {
     assert_ne!(s1, s2);
     assert!(s2.size > s1.size);
 }
+
+#[test]
+fn scan_returns_every_note_with_matching_stamp() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = init_vault(&dir);
+    vault.create_note(&sample_note("notes/a.md")).unwrap();
+    vault.create_note(&sample_note("notes/b.md")).unwrap();
+    vault
+        .create_note(&sample_note("notes/sub/deep/c.md"))
+        .unwrap();
+
+    let scan = vault.scan().unwrap();
+    let mut paths: Vec<&str> = scan.notes.iter().map(|(p, _)| p.as_str()).collect();
+    paths.sort_unstable();
+    assert_eq!(
+        paths,
+        vec!["notes/a.md", "notes/b.md", "notes/sub/deep/c.md"]
+    );
+    for (rel, stamp) in &scan.notes {
+        assert_eq!(*stamp, vault.stamp(rel).unwrap());
+    }
+    assert!(scan.conflicts.is_empty());
+}
+
+#[test]
+fn scan_excludes_conflicts_and_reports_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = init_vault(&dir);
+    vault
+        .create_note(&sample_note("notes/original.md"))
+        .unwrap();
+
+    let conflict_rel = "notes/original.md.sync-conflict-20260804-123456-ABC.md";
+    fs::write(
+        vault.abs(conflict_rel).unwrap(),
+        b"---\nid: x\ncreated: c\nupdated: u\n---\n",
+    )
+    .unwrap();
+    let icloud_rel = "notes/original 2.md";
+    fs::write(
+        vault.abs(icloud_rel).unwrap(),
+        b"---\nid: x\ncreated: c\nupdated: u\n---\n",
+    )
+    .unwrap();
+
+    let scan = vault.scan().unwrap();
+    let note_paths: Vec<&str> = scan.notes.iter().map(|(p, _)| p.as_str()).collect();
+    assert_eq!(note_paths, vec!["notes/original.md"]);
+    let conflict_paths: Vec<&str> = scan.conflicts.iter().map(|c| c.rel_path.as_str()).collect();
+    assert!(conflict_paths.contains(&conflict_rel));
+    assert!(conflict_paths.contains(&icloud_rel));
+    assert!(scan
+        .conflicts
+        .iter()
+        .all(|c| c.original_rel_path.as_deref() == Some("notes/original.md")));
+}
+
+#[test]
+fn scan_finds_nested_notes_forward_slashed() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = init_vault(&dir);
+    vault.create_note(&sample_note("notes/top.md")).unwrap();
+    vault
+        .create_note(&sample_note("notes/sub/a/b/c.md"))
+        .unwrap();
+
+    let scan = vault.scan().unwrap();
+    let paths: Vec<&str> = scan.notes.iter().map(|(p, _)| p.as_str()).collect();
+    assert_eq!(paths, vec!["notes/sub/a/b/c.md", "notes/top.md"]);
+    assert!(paths.iter().all(|p| !p.contains('\\')));
+    assert!(scan.conflicts.is_empty());
+}
+
+#[test]
+fn scan_ignores_non_md_files_and_quarry() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = init_vault(&dir);
+    vault.create_note(&sample_note("notes/real.md")).unwrap();
+    fs::write(vault.abs("notes/readme.txt").unwrap(), b"not a note").unwrap();
+    fs::write(vault.abs("notes/notes 2024.txt").unwrap(), b"not a note").unwrap();
+
+    let quarry_dir = vault.abs("notes/.quarry/archive").unwrap();
+    fs::create_dir_all(&quarry_dir).unwrap();
+    fs::write(
+        quarry_dir.join("ghost.md"),
+        b"---\nid: g\ncreated: c\nupdated: u\n---\n",
+    )
+    .unwrap();
+
+    let scan = vault.scan().unwrap();
+    let paths: Vec<&str> = scan.notes.iter().map(|(p, _)| p.as_str()).collect();
+    assert_eq!(paths, vec!["notes/real.md"]);
+    assert!(scan.conflicts.is_empty());
+}

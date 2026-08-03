@@ -309,3 +309,100 @@ fn all_stamps_returns_rows() {
         ]
     );
 }
+
+#[test]
+fn upsert_preserves_rowid_across_updates() {
+    let mut idx = Index::open_in_memory().unwrap();
+    let mut note = make_note("n1", "first body");
+    idx.upsert(&note, 1, 2).unwrap();
+    let r1: i64 = idx
+        .conn
+        .query_row("SELECT rowid FROM notes WHERE id = ?1", ["n1"], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    note.body = "second body".to_string();
+    idx.upsert(&note, 3, 4).unwrap();
+    let r2: i64 = idx
+        .conn
+        .query_row("SELECT rowid FROM notes WHERE id = ?1", ["n1"], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(r1, r2, "upserting an existing id must not change its rowid");
+}
+
+#[test]
+fn fts_row_keyed_by_matching_rowid_not_by_id() {
+    let mut idx = Index::open_in_memory().unwrap();
+    idx.upsert(&make_note("n1", "alpha body"), 1, 2).unwrap();
+    idx.upsert(&make_note("n2", "beta body"), 1, 2).unwrap();
+    let notes: Vec<(i64, String)> = idx
+        .conn
+        .prepare("SELECT rowid, id FROM notes ORDER BY id")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(notes.len(), 2);
+    for (rowid, id) in notes {
+        let n: i64 = idx
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM notes_fts WHERE rowid = ?1",
+                rusqlite::params![rowid],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(n, 1, "note {id} should have an FTS row at rowid {rowid}");
+    }
+    let fts_total: i64 = idx
+        .conn
+        .query_row("SELECT COUNT(*) FROM notes_fts", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(fts_total, 2);
+}
+
+#[test]
+fn remove_deletes_fts_row_by_rowid() {
+    let mut idx = Index::open_in_memory().unwrap();
+    idx.upsert(&make_note("n1", "alpha body"), 1, 2).unwrap();
+    idx.upsert(&make_note("n2", "beta body"), 1, 2).unwrap();
+    idx.remove(&"n1".to_string()).unwrap();
+    let fts_total: i64 = idx
+        .conn
+        .query_row("SELECT COUNT(*) FROM notes_fts", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(fts_total, 1);
+    let n: i64 = idx
+        .conn
+        .query_row("SELECT COUNT(*) FROM notes WHERE id = 'n1'", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(n, 0);
+}
+
+#[test]
+fn rel_path_takeover_cleans_up_old_fts_row() {
+    let mut idx = Index::open_in_memory().unwrap();
+    let mut a = make_note("a", "old occupant body");
+    a.rel_path = "notes/shared.md".to_string();
+    idx.upsert(&a, 1, 2).unwrap();
+    let mut b = make_note("b", "new occupant body");
+    b.rel_path = "notes/shared.md".to_string();
+    idx.upsert(&b, 1, 2).unwrap();
+    assert_eq!(idx.count().unwrap(), 1);
+    assert!(idx.get(&"a".to_string()).unwrap().is_none());
+    assert!(idx.get(&"b".to_string()).unwrap().is_some());
+    let bodies: Vec<String> = idx
+        .conn
+        .prepare("SELECT body FROM notes_fts ORDER BY rowid")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(bodies, vec!["new occupant body".to_string()]);
+}

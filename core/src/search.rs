@@ -30,7 +30,7 @@ pub fn search(_index: &Index, _query: &Query) -> Result<Vec<SearchHit>> {
     if has_text {
         sql.push_str(
             ", -bm25(notes_fts) AS score FROM notes \
-                      JOIN notes_fts ON notes_fts.id = notes.id",
+                      JOIN notes_fts ON notes_fts.rowid = notes.rowid",
         );
     } else {
         sql.push_str(", 0.0 AS score FROM notes");
@@ -82,7 +82,7 @@ pub fn count(_index: &Index, _query: &Query) -> Result<u64> {
     let (conds, params, has_text) = filters(_query);
     let mut sql = String::from("SELECT COUNT(*) FROM notes");
     if has_text {
-        sql.push_str(" JOIN notes_fts ON notes_fts.id = notes.id");
+        sql.push_str(" JOIN notes_fts ON notes_fts.rowid = notes.rowid");
     }
     if !conds.is_empty() {
         sql.push_str(" WHERE ");

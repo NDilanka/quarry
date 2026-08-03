@@ -81,6 +81,7 @@ fn insert_note(conn: &Connection, row: NoteRow) {
         ],
     )
     .unwrap();
+    let rowid = conn.last_insert_rowid();
     for tag in tags {
         conn.execute(
             "INSERT INTO tags (note_id, tag) VALUES (?1, ?2)",
@@ -89,8 +90,8 @@ fn insert_note(conn: &Connection, row: NoteRow) {
         .unwrap();
     }
     conn.execute(
-        "INSERT INTO notes_fts (id, body) VALUES (?1, ?2)",
-        params![id, body],
+        "INSERT INTO notes_fts (rowid, body) VALUES (?1, ?2)",
+        params![rowid, body],
     )
     .unwrap();
 }

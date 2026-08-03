@@ -52,7 +52,6 @@ CREATE TABLE IF NOT EXISTS tags (
 CREATE INDEX IF NOT EXISTS idx_tags_tag ON tags(tag);
 
 CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
-  id UNINDEXED,
   body,
   tokenize = 'porter unicode61'
 );
@@ -89,13 +88,17 @@ impl Index {
         Ok(Index { conn })
     }
 
-    /// Insert or replace a note plus its tags and FTS row, in one transaction.
+    /// Insert or update a note plus its tags and FTS row, in one transaction.
     pub fn upsert(&mut self, _note: &Note, _mtime_ms: i64, _size: u64) -> Result<()> {
         self.upsert_many(&[(_note.clone(), _mtime_ms, _size)])
     }
 
     /// Batch upsert in a single transaction. Reconcile uses this; doing 10k
     /// individual transactions is the difference between 1 second and 40.
+    ///
+    /// The `notes` row is upserted with `INSERT … ON CONFLICT(id) DO UPDATE SET`
+    /// so its rowid NEVER changes — `notes_fts.rowid` must equal `notes.rowid`
+    /// for the life of a note. FTS rows are addressed only by rowid, never by id.
     pub fn upsert_many(&mut self, _notes: &[(Note, i64, u64)]) -> Result<()> {
         if _notes.is_empty() {
             return Ok(());
@@ -103,18 +106,26 @@ impl Index {
         let tx = self.conn.transaction()?;
         {
             let mut find_rel = tx.prepare("SELECT id FROM notes WHERE rel_path = ?1")?;
+            let mut get_rowid = tx.prepare("SELECT rowid FROM notes WHERE id = ?1")?;
             let mut del_note = tx.prepare("DELETE FROM notes WHERE id = ?1")?;
-            let mut ins_note = tx.prepare(
-                "INSERT OR REPLACE INTO notes \
+            let mut upsert_note = tx.prepare(
+                "INSERT INTO notes \
                  (id, rel_path, created, updated, section, pinned, done, ord, kind, \
                   source_app, source_title, source_url, body, n_attachments, mtime_ms, size) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16) \
+                 ON CONFLICT(id) DO UPDATE SET \
+                   rel_path=excluded.rel_path, created=excluded.created, updated=excluded.updated, \
+                   section=excluded.section, pinned=excluded.pinned, done=excluded.done, \
+                   ord=excluded.ord, kind=excluded.kind, source_app=excluded.source_app, \
+                   source_title=excluded.source_title, source_url=excluded.source_url, \
+                   body=excluded.body, n_attachments=excluded.n_attachments, \
+                   mtime_ms=excluded.mtime_ms, size=excluded.size",
             )?;
             let mut del_tags = tx.prepare("DELETE FROM tags WHERE note_id = ?1")?;
             let mut ins_tag =
                 tx.prepare("INSERT OR REPLACE INTO tags (note_id, tag) VALUES (?1, ?2)")?;
-            let mut del_fts = tx.prepare("DELETE FROM notes_fts WHERE id = ?1")?;
-            let mut ins_fts = tx.prepare("INSERT INTO notes_fts (id, body) VALUES (?1, ?2)")?;
+            let mut del_fts = tx.prepare("DELETE FROM notes_fts WHERE rowid = ?1")?;
+            let mut ins_fts = tx.prepare("INSERT INTO notes_fts (rowid, body) VALUES (?1, ?2)")?;
 
             for (note, mtime_ms, size) in _notes {
                 let existing: Option<String> = find_rel
@@ -122,10 +133,13 @@ impl Index {
                     .optional()?;
                 if let Some(id) = existing {
                     if id != note.frontmatter.id {
+                        let old_rowid: i64 =
+                            get_rowid.query_row(rusqlite::params![id], |row| row.get(0))?;
+                        del_fts.execute(rusqlite::params![old_rowid])?;
                         del_note.execute(rusqlite::params![id])?;
                     }
                 }
-                ins_note.execute(rusqlite::params![
+                upsert_note.execute(rusqlite::params![
                     note.frontmatter.id,
                     note.rel_path,
                     note.frontmatter.created,
@@ -155,8 +169,10 @@ impl Index {
                 for tag in &tags {
                     ins_tag.execute(rusqlite::params![note.frontmatter.id, tag])?;
                 }
-                del_fts.execute(rusqlite::params![note.frontmatter.id])?;
-                ins_fts.execute(rusqlite::params![note.frontmatter.id, note.body])?;
+                let rowid: i64 = get_rowid
+                    .query_row(rusqlite::params![note.frontmatter.id], |row| row.get(0))?;
+                del_fts.execute(rusqlite::params![rowid])?;
+                ins_fts.execute(rusqlite::params![rowid, note.body])?;
             }
         }
         tx.commit()?;
@@ -165,14 +181,23 @@ impl Index {
 
     pub fn remove(&mut self, _id: &NoteId) -> Result<()> {
         let tx = self.conn.transaction()?;
+        let rowid: Option<i64> = tx
+            .query_row(
+                "SELECT rowid FROM notes WHERE id = ?1",
+                rusqlite::params![_id],
+                |row| row.get(0),
+            )
+            .optional()?;
         tx.execute(
             "DELETE FROM tags WHERE note_id = ?1",
             rusqlite::params![_id],
         )?;
-        tx.execute(
-            "DELETE FROM notes_fts WHERE id = ?1",
-            rusqlite::params![_id],
-        )?;
+        if let Some(rowid) = rowid {
+            tx.execute(
+                "DELETE FROM notes_fts WHERE rowid = ?1",
+                rusqlite::params![rowid],
+            )?;
+        }
         tx.execute("DELETE FROM notes WHERE id = ?1", rusqlite::params![_id])?;
         tx.commit()?;
         Ok(())

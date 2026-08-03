@@ -165,8 +165,19 @@ Schema and pragmas are constants in `core/src/index.rs`: `SCHEMA_SQL` and
 
 - The column is `ord`, not `order` (reserved word). `Frontmatter::order` maps to it.
 - `notes.rel_path` is `UNIQUE`. `tags` cascades on note delete.
-- `notes_fts` is an external-content-free FTS5 table keyed by `id UNINDEXED`;
-  you must keep it in sync manually in the same transaction as the `notes` write.
+- **`notes_fts` rows are keyed by `rowid`, and that rowid MUST equal the `notes`
+  row's rowid.** Keep the FTS table in sync manually, in the same transaction as
+  the `notes` write, and address it only by `rowid`:
+  `DELETE FROM notes_fts WHERE rowid = ?` / `INSERT INTO notes_fts(rowid, body)`.
+
+  **Never `DELETE FROM notes_fts WHERE id = ?`.** `id` is `UNINDEXED`, so that
+  form scans the entire FTS index on every call — O(n²) across a batch. Measured
+  cost of getting this wrong: 24.7 s of a 26.5 s cold scan at 10k notes.
+
+- **Upsert `notes` with `INSERT … ON CONFLICT(id) DO UPDATE SET …`, not
+  `INSERT OR REPLACE`.** `INSERT OR REPLACE` deletes the row and inserts a new
+  one, which changes its rowid and silently orphans the matching FTS row. The
+  rowid must be stable for the life of a note.
 - **Batch writes in one transaction.** 10,000 individual transactions is the
   difference between 1 second and 40.
 - **FTS5 input must be escaped.** Quote every token; append `*` to the final

@@ -33,6 +33,16 @@ pub struct FileStamp {
     pub size: u64,
 }
 
+/// The result of one full traversal of the vault's `notes/` directory.
+#[derive(Debug, Clone, Default)]
+pub struct VaultScan {
+    /// (vault-relative forward-slashed path, stamp) for every `.md` note,
+    /// excluding sync-conflict artifacts. Sorted by path for determinism.
+    pub notes: Vec<(String, FileStamp)>,
+    /// Sync-conflict artifacts found during the same walk.
+    pub conflicts: Vec<ConflictFile>,
+}
+
 impl Vault {
     /// Open an existing vault. Errors if `root` is missing, is not a directory,
     /// or has no `.quarry/vault.json`.
@@ -268,6 +278,56 @@ impl Vault {
         let abs = self.abs(rel)?;
         let meta = fs::metadata(&abs).map_err(|e| QuarryError::io(&abs, e))?;
         stamp_from_meta(&meta, &abs)
+    }
+
+    /// One directory traversal returning everything a reconcile pass needs:
+    /// note paths WITH their stamps, plus any sync-conflict artifacts.
+    ///
+    /// This exists because calling `list_note_paths()`, then `stamp()` per
+    /// note, then `find_conflicts()` walks the tree three times and issues one
+    /// redundant metadata syscall per note. A full scan runs on every window
+    /// focus, so that cost is paid constantly.
+    pub fn scan(&self) -> Result<VaultScan> {
+        let notes_dir = self.root.join("notes");
+        let mut out = VaultScan::default();
+        for entry in walkdir::WalkDir::new(&notes_dir).follow_links(false) {
+            let entry = entry.map_err(|e| QuarryError::io(&notes_dir, e.into()))?;
+            if entry
+                .path()
+                .components()
+                .any(|c| c.as_os_str() == ".quarry")
+            {
+                continue;
+            }
+            if !entry.file_type().is_file() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy();
+            if !name.ends_with(".md") {
+                continue;
+            }
+            let rel = entry
+                .path()
+                .strip_prefix(&self.root)
+                .map_err(|e| QuarryError::io(&self.root, std::io::Error::other(e)))?;
+            let rel = rel.to_string_lossy().replace('\\', "/");
+            if is_conflict_filename(&name) {
+                let original = conflict_original(&rel, &name);
+                out.conflicts.push(ConflictFile {
+                    rel_path: rel,
+                    original_rel_path: original,
+                });
+            } else {
+                let meta = entry
+                    .metadata()
+                    .map_err(|e| QuarryError::io(&rel, e.into()))?;
+                let stamp = stamp_from_meta(&meta, Path::new(&rel))?;
+                out.notes.push((rel, stamp));
+            }
+        }
+        out.notes.sort_by(|a, b| a.0.cmp(&b.0));
+        out.conflicts.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
+        Ok(out)
     }
 }
 
