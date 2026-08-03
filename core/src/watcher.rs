@@ -36,7 +36,10 @@ impl VaultWatcher {
     }
 
     /// Force the polling backend, for network mounts and cloud folders.
-    pub fn start_polling(_vault_root: &Path, _interval_ms: u64) -> Result<(Self, Receiver<VaultEvent>)> {
+    pub fn start_polling(
+        _vault_root: &Path,
+        _interval_ms: u64,
+    ) -> Result<(Self, Receiver<VaultEvent>)> {
         todo!("Wave 2: watcher.rs")
     }
 }
