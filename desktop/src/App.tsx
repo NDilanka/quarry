@@ -31,6 +31,7 @@ import { TagBar } from './components/TagBar';
 import { SelectionToolbar } from './components/SelectionToolbar';
 import { SettingsPanel } from './components/SettingsPanel';
 import { ConflictsView } from './components/ConflictsView';
+import { PromptButtons } from './components/PromptButtons';
 import { useSettingsStore } from './store/settings';
 import { useNotesStore } from './store/notes';
 import { useUiStore } from './store/ui';
@@ -110,6 +111,7 @@ export default function App() {
       </div>
 
       <ConflictsView />
+      <PromptButtons />
 
       <main className="min-h-0 flex-1">
         <NoteList />

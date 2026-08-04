@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { openDeeplink } from '../api/bindings';
 import { useNotesStore } from '../store/notes';
 import { useUiStore } from '../store/ui';
 
@@ -28,10 +29,37 @@ export function SelectionToolbar(): JSX.Element | null {
 
   const handleMerge = () => runAction(() => useNotesStore.getState().mergeSelected());
 
+  const handleSendTo = (tool: 'claude' | 'cursor') =>
+    runAction(async () => {
+      const text = await useNotesStore.getState().copySelectedAsList();
+      if (!text.trim()) return;
+      const url =
+        tool === 'claude'
+          ? `claude://claude.ai/new?q=${encodeURIComponent(text.slice(0, 14000))}`
+          : `cursor://anysphere.cursor-deeplink/prompt?text=${encodeURIComponent(text)}`;
+      await openDeeplink(url);
+    });
+
   return (
     <div className="flex items-center gap-3 border-t border-border bg-surface px-3 py-2">
       <span className="text-muted text-xs tabular-nums">{count} selected</span>
-      <div className="ml-auto flex items-center gap-3">
+      <div className="ml-auto flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={() => handleSendTo('claude')}
+          disabled={busy}
+          className="text-xs font-medium text-accent disabled:opacity-50"
+        >
+          → Claude
+        </button>
+        <button
+          type="button"
+          onClick={() => handleSendTo('cursor')}
+          disabled={busy}
+          className="text-xs font-medium text-accent disabled:opacity-50"
+        >
+          → Cursor
+        </button>
         <button
           type="button"
           onClick={handleCopy}

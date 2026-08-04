@@ -4,6 +4,7 @@
  */
 import { memo, useState } from 'react';
 import type { DragEvent, MouseEvent } from 'react';
+import { openDeeplink } from '../api/bindings';
 import type { SearchHit } from '../api/types';
 
 export interface NoteCardProps {
@@ -64,6 +65,12 @@ export const NoteCard = memo(function NoteCard({
   const handleDragLeave = (e: DragEvent<HTMLButtonElement>) => {
     if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
     setDropPos(null);
+  };
+
+  const handleOpenSource = (e: MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (!hit.source.url) return;
+    void openDeeplink(hit.source.url);
   };
 
   return (
@@ -128,9 +135,33 @@ export const NoteCard = memo(function NoteCard({
           </span>
         )}
       </div>
-      <div className="mt-1.5 text-xs text-muted">
-        {hit.source.app && <span className="truncate">{hit.source.app} · </span>}
+      <div className="mt-1.5 flex items-center gap-1 text-xs text-muted">
+        {hit.source.app && <span className="min-w-0 truncate">{hit.source.app} · </span>}
         <time dateTime={hit.created}>{relativeTime(hit.created)}</time>
+        {hit.source.url ? (
+          <button
+            type="button"
+            aria-label="Open source"
+            title={hit.source.url}
+            onClick={handleOpenSource}
+            className="ml-auto shrink-0 text-muted hover:text-accent"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-3 w-3"
+              aria-hidden="true"
+            >
+              <path d="M15 3h6v6" />
+              <path d="M10 14 21 3" />
+              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+            </svg>
+          </button>
+        ) : null}
       </div>
     </button>
   );
