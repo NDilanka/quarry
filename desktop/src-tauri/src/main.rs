@@ -66,6 +66,7 @@ fn main() {
             commands::export_notes,
             commands::capture_selection,
             commands::put_attachment,
+            commands::capture_screen,
             commands::set_panel_mode,
             commands::hide_panel,
             commands::reregister_hotkeys,

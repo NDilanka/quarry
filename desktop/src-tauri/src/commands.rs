@@ -204,6 +204,27 @@ pub fn put_attachment(_state: State<AppState>, _bytes: Vec<u8>, _ext: String) ->
     _state.with_vault(|v, _i| v.put_attachment(&_bytes, &_ext).map_err(|e| e.to_string()))
 }
 
+/// Capture the primary monitor and store it as a vault attachment.
+/// Returns the vault-relative path, e.g. attachments/2026/08/<blake3>.png
+#[allow(dead_code)] // registered in main.rs by the orchestrator, not yet wired
+#[tauri::command]
+pub fn capture_screen(state: State<AppState>) -> R<String> {
+    let monitors = xcap::Monitor::all().map_err(|e| e.to_string())?;
+    let monitor = monitors
+        .into_iter()
+        .next()
+        .ok_or_else(|| "No monitor available".to_string())?;
+    let image = monitor.capture_image().map_err(|e| e.to_string())?;
+    let mut png: Vec<u8> = Vec::new();
+    image
+        .write_to(
+            &mut std::io::Cursor::new(&mut png),
+            xcap::image::ImageFormat::Png,
+        )
+        .map_err(|e| e.to_string())?;
+    state.with_vault(|v, _i| v.put_attachment(&png, "png").map_err(|e| e.to_string()))
+}
+
 // --- window & shell --------------------------------------------------------
 
 #[tauri::command]

@@ -13,6 +13,7 @@ export function CommandPalette(): JSX.Element | null {
   const open = useUiStore((s) => s.paletteOpen);
   const sections = useNotesStore((s) => s.sections);
   const selectedCount = useNotesStore((s) => s.selected.size);
+  const savedViews = useUiStore((s) => s.savedViews);
   const [filter, setFilter] = useState('');
   const [highlight, setHighlight] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -59,8 +60,42 @@ export function CommandPalette(): JSX.Element | null {
       });
     }
 
+    for (const view of savedViews) {
+      cmds.push({
+        id: `view-${view.id}`,
+        label: `View: ${view.name}`,
+        run: () => {
+          void useNotesStore.getState().setQuery(view.query);
+          useUiStore.getState().closePalette();
+        },
+      });
+    }
+
+    cmds.push({
+      id: 'save-view',
+      label: 'Save current view…',
+      run: () => {
+        const name = window.prompt('Name this view');
+        if (name === null || name.trim() === '') return;
+        const trimmed = name.trim();
+        useUiStore.getState().saveView(trimmed, useNotesStore.getState().query);
+        useUiStore.getState().toast(`Saved "${trimmed}"`);
+      },
+    });
+
+    for (const view of savedViews) {
+      cmds.push({
+        id: `delete-view-${view.id}`,
+        label: `Delete view: ${view.name}`,
+        run: () => {
+          useUiStore.getState().deleteView(view.id);
+          useUiStore.getState().toast('Deleted');
+        },
+      });
+    }
+
     return cmds;
-  }, [sections, selectedCount]);
+  }, [sections, selectedCount, savedViews]);
 
   const filtered = useMemo(() => {
     const q = filter.trim().toLowerCase();

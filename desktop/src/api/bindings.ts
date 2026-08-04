@@ -116,6 +116,18 @@ export const captureSelection = () => invoke<Note>('capture_selection');
 export const putAttachment = (bytes: Uint8Array, ext: string) =>
   invoke<string>('put_attachment', { bytes: Array.from(bytes), ext });
 
+/**
+ * Capture the primary monitor and store it as an attachment. Returns the
+ * vault-relative path.
+ *
+ * Call this ONLY from an explicit user action. On macOS the first call raises a
+ * Screen Recording permission prompt, and triggering that unasked — at startup,
+ * or speculatively — is the single most trust-destroying dialog this app could
+ * show. Clipboard paste and drag-drop cover the common case and need no
+ * permission at all.
+ */
+export const captureScreen = () => invoke<string>('capture_screen');
+
 // ---------------------------------------------------------------------------
 // Window & shell
 // ---------------------------------------------------------------------------
