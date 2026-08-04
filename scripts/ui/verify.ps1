@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Run a declarative UI scenario against the real Quarry window and emit a
   machine-readable pass/fail report plus screenshots.
@@ -43,6 +43,14 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+# NOTE: this script must parse under Windows PowerShell 5.1, which is what
+# `powershell.exe` resolves to on a stock Windows box. The PS7-only null-coalescing
+# operator (??) is a PARSE error there, so a version guard inside this file
+# would never even run. Use this helper instead of ??.
+function Default-Val($value, $fallback) {
+  if ($null -ne $value) { $value } else { $fallback }
+}
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 
 if (-not (Test-Path $Scenario)) {
@@ -139,7 +147,7 @@ foreach ($step in $spec.steps) {
         # any argument containing a space (this repo lives under "New folder")
         # silently splits into two. Quote them here or the child process
         # receives a truncated path and exits before it can show a window.
-        $argv = @($step.args ?? @()) | ForEach-Object {
+        $argv = @(if ($null -ne $step.args) { $step.args } else { @() }) | ForEach-Object {
           $s = [string]$_
           if ($s -match '\s' -and $s -notmatch '^".*"$') { '"' + $s + '"' } else { $s }
         }
@@ -150,7 +158,7 @@ foreach ($step in $spec.steps) {
         }
         $handles[$step.as] = $p.Id
         $entry.launched = @{ as = $step.as; pid = $p.Id }
-        Start-Sleep -Milliseconds ($step.waitMs ?? 3000)
+        Start-Sleep -Milliseconds (Default-Val $step.waitMs 3000)
       }
 
       'focus' {
@@ -161,24 +169,29 @@ foreach ($step in $spec.steps) {
         $proc = Get-Process -Id $procId -ErrorAction SilentlyContinue
         if (-not $proc) { throw "launched process $procId is gone" }
 
-        # A freshly launched app may not have created its window yet.
-        $deadline = (Get-Date).AddMilliseconds($step.waitMs ?? 5000)
-        while ($proc.MainWindowHandle -eq 0 -and (Get-Date) -lt $deadline) {
+        # Resolve via EnumWindows, NOT MainWindowHandle: the latter reports 0
+        # for WS_EX_TOOLWINDOW windows, so focusing a taskbar-hidden panel
+        # would fail with a misleading "never created a main window".
+        . (Join-Path $here '_winfind.ps1')
+        $deadline = (Get-Date).AddMilliseconds($(Default-Val $step.waitMs 5000))
+        $h = [IntPtr]::Zero
+        while ((Get-Date) -lt $deadline) {
+          $h = Find-TargetWindow "$procId"
+          if ($h -ne [IntPtr]::Zero) { break }
           Start-Sleep -Milliseconds 200
-          $proc.Refresh()
         }
-        if ($proc.MainWindowHandle -eq 0) { throw "process $procId never created a main window" }
+        if ($h -eq [IntPtr]::Zero) { throw "process $procId never created a window" }
 
-        [void][Win32Input]::SetForegroundWindow($proc.MainWindowHandle)
+        [void][Win32Input]::SetForegroundWindow($h)
         Start-Sleep -Milliseconds 400
-        $entry.focused = @{ pid = $procId; process = $proc.ProcessName; title = $proc.MainWindowTitle }
+        $entry.focused = @{ pid = $procId; process = $proc.ProcessName }
       }
 
-      'hotkey' { Send-Chord $step; Start-Sleep -Milliseconds ($step.waitMs ?? 600) }
+      'hotkey' { Send-Chord $step; Start-Sleep -Milliseconds (Default-Val $step.waitMs 600) }
 
       'type' {
         [System.Windows.Forms.SendKeys]::SendWait($step.text)
-        Start-Sleep -Milliseconds ($step.waitMs ?? 300)
+        Start-Sleep -Milliseconds (Default-Val $step.waitMs 300)
       }
 
       'wait' { Start-Sleep -Milliseconds $step.ms }
@@ -192,7 +205,7 @@ foreach ($step in $spec.steps) {
         . (Join-Path $here '_winfind.ps1')
         $spec2 = Resolve-Target $step
         if (-not $spec2) { throw "'waitwindow' requires 'target' or 'window'" }
-        $timeout = $step.timeoutMs ?? 15000
+        $timeout = Default-Val $step.timeoutMs 15000
         $deadline = (Get-Date).AddMilliseconds($timeout)
         $found = $false
         while ((Get-Date) -lt $deadline) {
@@ -202,7 +215,7 @@ foreach ($step in $spec.steps) {
         }
         if (-not $found) { throw "no visible window for '$spec2' within ${timeout}ms" }
         # Let the first paint settle before anything screenshots it.
-        Start-Sleep -Milliseconds ($step.settleMs ?? 400)
+        Start-Sleep -Milliseconds (Default-Val $step.settleMs 400)
         $entry.detail = "visible window for '$spec2'"
       }
 
@@ -260,7 +273,7 @@ foreach ($step in $spec.steps) {
     $failed++
   }
   $results += [pscustomobject]$entry
-  Write-Host ("{0} {1} {2}" -f $(if ($entry.ok) { 'PASS' } else { 'FAIL' }), $step.op, ($entry.detail ?? $entry.artifact ?? ''))
+  Write-Host ("{0} {1} {2}" -f $(if ($entry.ok) { 'PASS' } else { 'FAIL' }), $step.op, (Default-Val $entry.detail (Default-Val $entry.artifact '')))
 }
 
 $report = [pscustomobject]@{

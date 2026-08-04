@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Show a window with deliberately-chosen extended styles, so the UI harness can
   be validated against a KNOWN-good subject.

@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Capture a PNG of the whole screen or a single window.
 

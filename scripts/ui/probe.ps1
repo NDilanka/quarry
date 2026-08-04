@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Report window-manager facts about a window as JSON, so UI behaviour can be
   asserted mechanically instead of eyeballed.

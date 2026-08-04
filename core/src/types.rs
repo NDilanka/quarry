@@ -107,7 +107,11 @@ fn is_false(b: &bool) -> bool {
 }
 
 /// A parsed note: its frontmatter, its markdown body, and where it lives.
-#[derive(Debug, Clone, PartialEq)]
+///
+/// Serialize/Deserialize are REQUIRED, not incidental: `Note` is a return type
+/// of several Tauri commands (CONTRACTS.md section 6), and Tauri will not
+/// compile a command whose result is not `Serialize`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Note {
     pub frontmatter: Frontmatter,
     /// The markdown body with the frontmatter block removed. No leading blank line.
@@ -133,7 +137,9 @@ pub const SCHEMA_VERSION: u32 = 1;
 
 /// A file that a sync client produced when two devices edited the same note.
 /// Surfaced in the Conflicts view; never indexed as an ordinary new note.
-#[derive(Debug, Clone, PartialEq)]
+///
+/// Serialize/Deserialize required — this crosses the IPC boundary.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConflictFile {
     pub rel_path: String,
     /// The note the conflict belongs to, when it can be determined.

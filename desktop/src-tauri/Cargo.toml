@@ -1,0 +1,50 @@
+# Deliberately its own workspace, NOT a member of the root one.
+#
+# Two reasons. First, `cargo test` at the root stays a ~2s loop over quarry-core
+# instead of building the whole GUI dependency tree. Second, the CI job that
+# asserts quarry-core never gains a tauri dependency stays meaningful — if this
+# crate were a workspace member, tauri would be in the shared lockfile graph and
+# that check would be much easier to fool.
+[workspace]
+
+[package]
+name = "quarry-desktop"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+license = "MIT"
+description = "Quarry desktop shell"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+quarry-core = { path = "../../core" }
+
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-clipboard-manager = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+# Raw Win32 for the things Tauri does not expose reliably:
+# WS_EX_NOACTIVATE / WS_EX_TOOLWINDOW, foreground-window capture and restore.
+windows = { version = "0.58", features = [
+  "Win32_Foundation",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_System_Threading",
+] }
+
+[features]
+default = []
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

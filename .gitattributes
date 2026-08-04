@@ -8,3 +8,8 @@
 *.ico binary
 *.icns binary
 Cargo.lock linguist-generated
+
+# .ps1 files need a UTF-8 BOM: Windows PowerShell 5.1 reads them as ANSI
+# without one, so any non-ASCII character in a comment or string becomes a
+# parse error. Keep them UTF-8 WITH signature.
+*.ps1 text working-tree-encoding=UTF-8 eol=crlf

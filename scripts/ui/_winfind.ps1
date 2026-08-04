@@ -1,4 +1,4 @@
-<#
+﻿<#
   Shared window discovery for the UI harness. Dot-source this.
 
   WHY THIS EXISTS — a real finding, not defensive coding:
