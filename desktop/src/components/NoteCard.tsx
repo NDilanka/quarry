@@ -32,6 +32,8 @@ export interface NoteCardProps {
   onBeginEdit?: (id: string) => void;
   onCommitEdit?: (id: string, body: string) => void;
   onCancelEdit?: () => void;
+  /** Fired on right-click, with the viewport coordinates of the click. */
+  onContextMenu?: (e: MouseEvent<HTMLDivElement>) => void;
 }
 
 /** Inline relative time: "now", "2m", "3h", "5d". RFC3339 UTC input. */
@@ -57,6 +59,7 @@ export const NoteCard = memo(function NoteCard({
   onBeginEdit,
   onCommitEdit,
   onCancelEdit,
+  onContextMenu,
 }: NoteCardProps): JSX.Element {
   const [dropPos, setDropPos] = useState<'before' | 'after' | null>(null);
   const [value, setValue] = useState(editInitial);
@@ -137,6 +140,11 @@ export const NoteCard = memo(function NoteCard({
     void openDeeplink(hit.source.url);
   };
 
+  const handleContextMenu = (e: MouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    onContextMenu?.(e);
+  };
+
   const baseStyles = [
     'relative block w-full rounded-card bg-card px-3 py-2 text-left transition-colors',
     'hover:bg-card-hover',
@@ -169,6 +177,7 @@ export const NoteCard = memo(function NoteCard({
       onClick={onClick}
       onKeyDown={handleKeyDown}
       onDoubleClick={handleDoubleClick}
+      onContextMenu={handleContextMenu}
       aria-pressed={selected}
       draggable={draggable}
       onDragStart={draggable ? handleDragStart : undefined}

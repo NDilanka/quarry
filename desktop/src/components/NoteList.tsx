@@ -6,13 +6,14 @@
  * never proportional to the result set size.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { chooseVault, getNote } from '../api/bindings';
+import { chooseVault, getNote, openDeeplink } from '../api/bindings';
 import type { SearchHit } from '../api/types';
 import { useNotesStore } from '../store/notes';
 import { useUiStore } from '../store/ui';
+import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { NoteCard } from './NoteCard';
 
 type Row =
@@ -37,6 +38,11 @@ export function NoteList(): JSX.Element {
   const [listHasFocus, setListHasFocus] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editBody, setEditBody] = useState('');
+
+  // Context menu state
+  const [contextMenuOpen, setContextMenuOpen] = useState(false);
+  const [contextMenuPos, setContextMenuPos] = useState({ x: 0, y: 0 });
+  const [contextMenuHit, setContextMenuHit] = useState<SearchHit | null>(null);
 
   const canReorder = query.sort === 'manual';
 
@@ -116,6 +122,128 @@ export function NoteList(): JSX.Element {
     setEditBody('');
     parentRef.current?.focus();
   }, []);
+
+  const handleContextMenu = useCallback(
+    (e: ReactMouseEvent<HTMLDivElement>, hit: SearchHit) => {
+      e.preventDefault();
+      // If the clicked note is not selected, select only that note
+      if (!selected.has(hit.id)) {
+        selectOnly(hit.id);
+      }
+      setContextMenuHit(hit);
+      setContextMenuPos({ x: e.clientX, y: e.clientY });
+      setContextMenuOpen(true);
+    },
+    [selected, selectOnly],
+  );
+
+  const handleContextMenuClose = useCallback(() => {
+    setContextMenuOpen(false);
+    setContextMenuHit(null);
+  }, []);
+
+  // Build context menu groups
+  const contextMenuGroups = useMemo(() => {
+    if (!contextMenuHit) return [];
+
+    const groups: ContextMenuItem[][] = [];
+    const notesStore = useNotesStore.getState();
+    const uiStore = useUiStore.getState();
+
+    // Group 1: Copy actions
+    groups.push([
+      {
+        label: 'Copy',
+        shortcut: 'Ctrl C',
+        onSelect: async () => {
+          try {
+            const text = await notesStore.copySelectedAsList();
+            await navigator.clipboard.writeText(text);
+            uiStore.toast('Copied', 'info');
+          } catch (e) {
+            uiStore.toast(String(e), 'error');
+          }
+        },
+      },
+      {
+        label: 'Copy as List',
+        shortcut: 'Ctrl Shift C',
+        onSelect: async () => {
+          try {
+            const text = await notesStore.copySelectedAsList();
+            await navigator.clipboard.writeText(text);
+            uiStore.toast('Copied as List', 'info');
+          } catch (e) {
+            uiStore.toast(String(e), 'error');
+          }
+        },
+      },
+    ]);
+
+    // Group 2: Status and expand
+    groups.push([
+      {
+        label: contextMenuHit.done ? 'Mark as Not Done' : 'Mark as Done',
+        shortcut: 'Space',
+        onSelect: () => {
+          void notesStore.setDone(contextMenuHit.id, !contextMenuHit.done);
+        },
+      },
+      {
+        label: 'Expand',
+        disabled: true,
+      },
+    ]);
+
+    // Group 3: Edit and merge
+    groups.push([
+      {
+        label: 'Edit',
+        shortcut: 'Enter',
+        onSelect: () => {
+          void beginEdit(contextMenuHit.id);
+        },
+      },
+      {
+        label: 'Merge Notes',
+        shortcut: 'Ctrl Shift M',
+        disabled: notesStore.selected.size < 2,
+        onSelect: () => {
+          void notesStore.mergeSelected();
+        },
+      },
+    ]);
+
+    // Group 4: Deeplink actions
+    groups.push([
+      {
+        label: 'Send to Claude',
+        onSelect: async () => {
+          try {
+            const text = await notesStore.copySelectedAsList();
+            const url = `claude://claude.ai/new?q=${encodeURIComponent(text.slice(0, 14000))}`;
+            await openDeeplink(url);
+          } catch (e) {
+            uiStore.toast(String(e), 'error');
+          }
+        },
+      },
+      {
+        label: 'Send to Cursor',
+        onSelect: async () => {
+          try {
+            const text = await notesStore.copySelectedAsList();
+            const url = `cursor://anysphere.cursor-deeplink/prompt?text=${encodeURIComponent(text)}`;
+            await openDeeplink(url);
+          } catch (e) {
+            uiStore.toast(String(e), 'error');
+          }
+        },
+      },
+    ]);
+
+    return groups;
+  }, [contextMenuHit, beginEdit]);
 
   const handleKeyDown = useCallback(
     (e: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -312,6 +440,7 @@ export function NoteList(): JSX.Element {
                         onBeginEdit={beginEdit}
                         onCommitEdit={commitEdit}
                         onCancelEdit={cancelEdit}
+                        onContextMenu={(e) => handleContextMenu(e, row.hit)}
                       />
                     </div>
                   )}
@@ -320,6 +449,15 @@ export function NoteList(): JSX.Element {
             })}
           </div>
         </div>
+      )}
+
+      {contextMenuOpen && (
+        <ContextMenu
+          x={contextMenuPos.x}
+          y={contextMenuPos.y}
+          groups={contextMenuGroups}
+          onClose={handleContextMenuClose}
+        />
       )}
     </div>
   );

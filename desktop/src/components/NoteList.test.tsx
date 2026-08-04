@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { useNotesStore } from '../store/notes';
 import { NoteList } from './NoteList';
@@ -79,5 +79,37 @@ describe('NoteList', () => {
     render(<NoteList />);
     expect(screen.getByText('boom')).toBeTruthy();
     expect(screen.getByText('note body 0')).toBeTruthy();
+  });
+
+  it('right-clicking a note opens the context menu', () => {
+    seed([hit(0), hit(1)]);
+    const { container } = render(<NoteList />);
+
+    // Find the first note card
+    const card = container.querySelector('[role="button"]') as HTMLElement;
+    expect(card).toBeTruthy();
+
+    // Right-click on the card
+    fireEvent.contextMenu(card, { clientX: 100, clientY: 200 });
+
+    // Assert that "Copy as List" appears in the menu
+    expect(screen.getByText('Copy as List')).toBeTruthy();
+  });
+
+  it('Merge Notes is disabled with a single selection', () => {
+    seed([hit(0), hit(1)]);
+    const { container } = render(<NoteList />);
+
+    // Find the first note card
+    const card = container.querySelector('[role="button"]') as HTMLElement;
+    expect(card).toBeTruthy();
+
+    // Right-click on the card
+    fireEvent.contextMenu(card, { clientX: 100, clientY: 200 });
+
+    // Find the "Merge Notes" item and check it's disabled
+    const mergeItem = screen.getByText('Merge Notes').closest('[role="menuitem"]');
+    expect(mergeItem).toBeTruthy();
+    expect(mergeItem?.getAttribute('aria-disabled')).toBe('true');
   });
 });

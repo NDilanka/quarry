@@ -329,11 +329,6 @@ pub struct Settings {
     pub keybindings: Keybindings,
     pub start_at_login: bool,
     pub hide_from_taskbar: bool,
-    /// Force an opaque window. Escape hatch: a minority of graphics drivers
-    /// render transparent windows fully black, and a user who hits that cannot
-    /// read the UI well enough to find a setting that is hidden behind it.
-    #[serde(default)]
-    pub opaque_window: bool,
     /// Opt-in, default false — it requires a low-level keyboard hook (F2).
     pub double_shift_capture: bool,
     /// Milliseconds; the double-tap window for `double_shift_capture`.
