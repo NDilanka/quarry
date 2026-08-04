@@ -121,6 +121,26 @@ pub fn init_panel(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         Err(e) => eprintln!("startup: backdrop failed: {e}"),
     }
 
+    // Apply rounded region to clip the DWM backdrop across the whole window.
+    if let Err(e) = platform.set_rounded_region(&window, 32.0) {
+        eprintln!("startup: rounded region failed: {e}");
+    }
+
+    // Re-apply rounded region on resize and scale factor changes, since the
+    // region is in device pixels against a fixed rect.
+    let w = window.clone();
+    window.on_window_event(move |event| {
+        match event {
+            tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. } => {
+                let platform = crate::platform::current();
+                if let Err(e) = platform.set_rounded_region(&w, 32.0) {
+                    eprintln!("window event: rounded region failed: {e}");
+                }
+            }
+            _ => {}
+        }
+    });
+
     // Deliberately left HIDDEN and untouched here: tauri.conf.json creates it
     // `visible: false`, and the hotkey path later just show()s and focuses it.
     // The only exception is the first-run case handled at the end of this fn.

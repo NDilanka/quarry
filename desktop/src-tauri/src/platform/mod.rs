@@ -73,6 +73,15 @@ pub trait PlatformOps: Send + Sync {
     /// panel opaque rather than shipping a setting that silently does nothing.
     fn set_backdrop(&self, window: &tauri::WebviewWindow, enabled: bool) -> PlatformResult<bool>;
 
+    /// Clip the window to a rounded rectangle.
+    ///
+    /// Required because a DWM backdrop is painted across the whole window rect,
+    /// underneath the webview — CSS `border-radius` cannot clip a system-drawn
+    /// surface, so the corners render square however the panel is styled.
+    /// `radius` is in CSS pixels; the implementation scales it by the window's
+    /// DPI factor.
+    fn set_rounded_region(&self, window: &tauri::WebviewWindow, radius: f64) -> PlatformResult<()>;
+
     /// The user's OS accent colour as `#RRGGBB`. Falls back to `#007AFF`.
     ///
     /// The reference app follows the OS accent (see COPPER-THEME.md §6), and

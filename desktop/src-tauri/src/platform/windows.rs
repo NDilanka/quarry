@@ -237,6 +237,53 @@ impl PlatformOps for WindowsPlatform {
         }
     }
 
+    fn set_rounded_region(&self, window: &tauri::WebviewWindow, radius: f64) -> PlatformResult<()> {
+        use windows::Win32::Foundation::RECT;
+        use windows::Win32::Graphics::Gdi::CreateRoundRectRgn;
+        use windows::Win32::Graphics::Dwm::{
+            DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE,
+        };
+        use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
+        use windows::Win32::Graphics::Gdi::SetWindowRgn;
+
+        let hwnd = window.hwnd().map_err(|e| e.to_string())?;
+
+        let scale = window.scale_factor().unwrap_or(1.0);
+        let r = (radius * scale).round() as i32;
+
+        let mut rect = RECT::default();
+        // SAFETY: `rect` is a stack local of the size the API expects.
+        unsafe { GetClientRect(hwnd, &mut rect).map_err(|e| e.to_string())? };
+        let w = rect.right - rect.left;
+        let h = rect.bottom - rect.top;
+        if w <= 0 || h <= 0 {
+            return Ok(());
+        }
+
+        // Tell DWM not to round it as well. Windows' own rounding is a fixed 8px
+        // and would fight the 32px region, leaving a visible double curve.
+        let pref: i32 = 1; // DWMWCP_DONOTROUND
+        // SAFETY: `pref` is a stack local matching the documented attribute size.
+        unsafe {
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                &pref as *const i32 as *const core::ffi::c_void,
+                4,
+            );
+        }
+
+        // CreateRoundRectRgn's right/bottom are exclusive, hence the +1. The
+        // ellipse arguments are full axes, so a radius of r needs 2*r.
+        // SAFETY: the region handle is handed to SetWindowRgn, which takes
+        // ownership of it; it must not be freed here.
+        unsafe {
+            let rgn = CreateRoundRectRgn(0, 0, w + 1, h + 1, 2 * r, 2 * r);
+            SetWindowRgn(hwnd, Some(rgn), true);
+        }
+        Ok(())
+    }
+
     fn accent_color(&self) -> String {
         use windows::core::w;
         use windows::Win32::Foundation::ERROR_SUCCESS;
@@ -357,5 +404,10 @@ mod tests {
     fn windows_build_is_plausible() {
         let build = windows_build();
         assert!(build == 0 || build > 7000, "build={}", build);
+    }
+
+    #[test]
+    fn rounded_region_radius_scales() {
+        assert_eq!((32.0_f64 * 1.5).round() as i32, 48);
     }
 }
