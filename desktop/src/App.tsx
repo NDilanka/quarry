@@ -36,6 +36,7 @@ import { useSettingsStore } from './store/settings';
 import { useNotesStore } from './store/notes';
 import { useUiStore } from './store/ui';
 import { useTrayActions } from './hooks/useTrayActions';
+import { useReminders } from './hooks/useReminders';
 
 /**
  * Errors from Rust reach the user here or not at all — the panel has no visible
@@ -74,6 +75,10 @@ export default function App() {
   // Tray menu items and the quick-capture hotkey arrive as `tray-action`
   // events; without this the tray is decorative.
   useTrayActions();
+
+  // Deliberately dumb: fires a note's own `remind` timestamp, nothing inferred.
+  // Notification permission is requested lazily, only when one is actually due.
+  useReminders();
 
   useEffect(() => {
     void loadSettings();

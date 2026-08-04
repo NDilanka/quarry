@@ -29,6 +29,7 @@ fn main() {
         // disabled — an update that does not verify against the public key
         // baked into this binary is refused.
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_notification::init())
         .manage(AppState::new())
         .setup(|app| {
             tray::install(app)?;

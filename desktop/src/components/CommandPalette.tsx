@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { parseBookmarks, type ParsedBookmark } from '../lib/importBookmarks';
 import { useNotesStore } from '../store/notes';
 import { useSettingsStore } from '../store/settings';
 import { useUiStore } from '../store/ui';
@@ -7,6 +8,68 @@ interface PaletteCommand {
   id: string;
   label: string;
   run: () => void;
+}
+
+let importingBookmarks = false;
+
+function pickJsonFile(): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'application/json';
+    input.style.display = 'none';
+    const cleanup = () => {
+      window.removeEventListener('focus', onFocus);
+      input.remove();
+    };
+    const onFocus = () => {
+      if (input.files && input.files.length > 0) return;
+      cleanup();
+      resolve(null);
+    };
+    input.onchange = () => {
+      const file = input.files?.[0] ?? null;
+      cleanup();
+      resolve(file);
+    };
+    window.addEventListener('focus', onFocus);
+    document.body.appendChild(input);
+    input.click();
+  });
+}
+
+async function importBookmarks(): Promise<void> {
+  if (importingBookmarks) return;
+  importingBookmarks = true;
+  useUiStore.getState().closePalette();
+
+  const file = await pickJsonFile();
+  if (file === null) {
+    importingBookmarks = false;
+    return;
+  }
+
+  let parsed: ParsedBookmark[];
+  try {
+    parsed = parseBookmarks(await file.text());
+  } catch (e) {
+    useUiStore.getState().toast(String(e), 'error');
+    importingBookmarks = false;
+    return;
+  }
+
+  if (parsed.length === 0) {
+    useUiStore.getState().toast('No bookmarks found in that file', 'error');
+    importingBookmarks = false;
+    return;
+  }
+
+  const notes = useNotesStore.getState();
+  for (const bookmark of parsed) {
+    await notes.create(bookmark.url ? `${bookmark.text}\n${bookmark.url}` : bookmark.text);
+  }
+  importingBookmarks = false;
+  useUiStore.getState().toast(`Imported ${parsed.length} bookmarks`);
 }
 
 export function CommandPalette(): JSX.Element | null {
@@ -93,6 +156,14 @@ export function CommandPalette(): JSX.Element | null {
         },
       });
     }
+
+    cmds.push({
+      id: 'import-bookmarks',
+      label: 'Import X bookmarks…',
+      run: () => {
+        void importBookmarks();
+      },
+    });
 
     return cmds;
   }, [sections, selectedCount, savedViews]);

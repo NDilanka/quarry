@@ -2,7 +2,9 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Quarry's permission set. Deliberately minimal: the app makes no network requests except an opt-out update check, so no HTTP capability is granted at all.",
-  "windows": ["panel"],
+  "windows": [
+    "panel"
+  ],
   "permissions": [
     "core:default",
     "core:window:allow-show",
@@ -21,6 +23,7 @@
     "global-shortcut:default",
     "opener:allow-open-url",
     "opener:allow-reveal-item-in-dir",
-    "updater:default"
+    "updater:default",
+    "notification:default"
   ]
 }
