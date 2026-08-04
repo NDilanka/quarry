@@ -1,0 +1,133 @@
+{
+  "name": "harness self-test (fixture window with known ex-styles)",
+  "description": "Validates the harness against a window whose extended styles we set ourselves. This asserts the capability Wave 3 depends on: that probe.ps1 can distinguish a topmost / non-activating / taskbar-hidden window from an ordinary one. If this passes, a later scenario failure is the APP's fault, not the harness's.",
+  "notes": [
+    "Do NOT use Notepad or cmd.exe as a scratch target on Windows 11. Notepad is single-instance (the launched PID gets MainWindowHandle 0 and the request is handed to the user's existing window), and cmd.exe is routed into Windows Terminal. In both cases PID-scoped targeting fails and a name-based harness would bind to the user's own window.",
+    "The fixture self-closes after 30s so an aborted run cannot strand a window on the desktop."
+  ],
+  "steps": [
+    {
+      "op": "launch",
+      "exe": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "D:/dev/Apps/New folder/scripts/ui/_fixture-window.ps1",
+        "-TopMost",
+        "-ToolWindow",
+        "-NoActivate",
+        "-Seconds",
+        "30"
+      ],
+      "as": "fixture",
+      "waitMs": 2500
+    },
+    {
+      "op": "waitwindow",
+      "target": "fixture",
+      "timeoutMs": 20000
+    },
+    {
+      "op": "probe",
+      "name": "styled",
+      "target": "fixture"
+    },
+    {
+      "op": "assert",
+      "probe": "styled",
+      "path": "target.visible",
+      "equals": true
+    },
+    {
+      "op": "assert",
+      "probe": "styled",
+      "path": "target.styles.topmost",
+      "equals": true
+    },
+    {
+      "op": "assert",
+      "probe": "styled",
+      "path": "target.styles.toolwindow",
+      "equals": true
+    },
+    {
+      "op": "assert",
+      "probe": "styled",
+      "path": "target.styles.noactivate",
+      "equals": true
+    },
+    {
+      "op": "shot",
+      "name": "fixture-styled",
+      "target": "fixture"
+    },
+    {
+      "op": "kill",
+      "target": "fixture"
+    },
+    {
+      "op": "wait",
+      "ms": 700
+    },
+    {
+      "op": "launch",
+      "exe": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "D:/dev/Apps/New folder/scripts/ui/_fixture-window.ps1",
+        "-Seconds",
+        "20"
+      ],
+      "as": "plain",
+      "waitMs": 2500
+    },
+    {
+      "op": "waitwindow",
+      "target": "plain",
+      "timeoutMs": 20000
+    },
+    {
+      "op": "probe",
+      "name": "plain",
+      "target": "plain"
+    },
+    {
+      "op": "assert",
+      "probe": "plain",
+      "path": "target.visible",
+      "equals": true
+    },
+    {
+      "op": "assert",
+      "probe": "plain",
+      "path": "target.styles.topmost",
+      "equals": false
+    },
+    {
+      "op": "assert",
+      "probe": "plain",
+      "path": "target.styles.toolwindow",
+      "equals": false
+    },
+    {
+      "op": "assert",
+      "probe": "plain",
+      "path": "target.styles.noactivate",
+      "equals": false
+    },
+    {
+      "op": "shot",
+      "name": "fixture-plain",
+      "target": "plain"
+    },
+    {
+      "op": "kill",
+      "target": "plain"
+    }
+  ]
+}

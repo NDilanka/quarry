@@ -1,0 +1,26 @@
+{
+  "name": "F23 pinned HUD floats on top and never takes focus",
+  "description": "The hardest requirement in the product, and the one the competitor is criticised for. In PinnedHud mode the panel must be visible and topmost, must carry WS_EX_NOACTIVATE, and must NOT become the foreground window — the user keeps typing into whatever they were already typing into. Research flagged this as broken by default in Tauri (issue #14102 on macOS, #11566 for the config-file form on Windows), so it is asserted rather than assumed.",
+  "requires": "Quarry already running with panel_mode = pinned_hud. Quarry is observed read-only here (probe/shot by window name); only the scratch Notepad is launched, focused, typed into, and killed.",
+  "steps": [
+    { "op": "launch", "exe": "notepad.exe", "as": "victim", "waitMs": 2500 },
+    { "op": "focus", "target": "victim", "waitMs": 5000 },
+
+    { "op": "probe", "name": "before", "window": "Quarry" },
+    { "op": "assert", "probe": "before", "path": "foreground.process", "equals": "Notepad" },
+    { "op": "assert", "probe": "before", "path": "target.visible", "equals": true },
+    { "op": "assert", "probe": "before", "path": "target.styles.topmost", "equals": true },
+    { "op": "assert", "probe": "before", "path": "target.styles.noactivate", "equals": true },
+
+    { "op": "shot", "name": "01-hud-over-notepad" },
+
+    { "op": "type", "text": "typing continues while the HUD floats above", "waitMs": 500 },
+    { "op": "probe", "name": "after", "window": "Quarry" },
+
+    { "op": "assert", "probe": "after", "path": "foreground.process", "equals": "Notepad" },
+    { "op": "assert", "probe": "after", "path": "target_visible_but_unfocused", "equals": true },
+
+    { "op": "shot", "name": "02-focus-retained" },
+    { "op": "kill", "target": "victim" }
+  ]
+}
