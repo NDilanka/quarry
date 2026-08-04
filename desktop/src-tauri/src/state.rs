@@ -4,7 +4,7 @@
 //! change the shape.
 
 use quarry_core::index::Index;
-use quarry_core::types::Settings;
+use quarry_core::types::{PanelMode, Settings};
 use quarry_core::vault::Vault;
 use std::sync::Mutex;
 use tauri::{Emitter, Manager};
@@ -91,12 +91,13 @@ pub fn init_panel(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         ))
     })?;
     let state = app.state::<AppState>();
-    let (panel_mode, hide_from_taskbar, panel_opacity) = {
+    let (panel_mode, hide_from_taskbar, panel_opacity, opaque_window) = {
         let settings = state.settings.lock().unwrap_or_else(|e| e.into_inner());
         (
             settings.panel_mode,
             settings.hide_from_taskbar,
             settings.panel_opacity,
+            settings.opaque_window,
         )
     };
     let platform = crate::platform::current();
@@ -112,6 +113,12 @@ pub fn init_panel(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     // Pinned-HUD opacity.
     if let Err(e) = platform.set_opacity(&window, panel_opacity) {
         eprintln!("startup: could not apply opacity: {e}");
+    }
+    let want_backdrop = !opaque_window && panel_mode != PanelMode::PinnedHud;
+    // Pinned-HUD mode sets WS_EX_NOACTIVATE, and acrylic is reported not to render on non-activatable windows.
+    match platform.set_backdrop(&window, want_backdrop) {
+        Ok(applied) => eprintln!("startup: backdrop applied = {applied}"),
+        Err(e) => eprintln!("startup: backdrop failed: {e}"),
     }
 
     // Deliberately left HIDDEN and untouched here: tauri.conf.json creates it

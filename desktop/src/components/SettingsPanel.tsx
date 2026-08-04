@@ -206,7 +206,7 @@ export function SettingsPanel(): JSX.Element | null {
       onClick={onClick}
       disabled={disabled}
       className={`rounded-card px-3 py-1 text-body transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-        active ? 'bg-card/85 text-text' : 'text-secondary hover:bg-card/85'
+        active ? 'bg-card-hover text-text' : 'text-secondary hover:bg-card-hover'
       }`}
     >
       {label}
@@ -224,7 +224,7 @@ export function SettingsPanel(): JSX.Element | null {
           <button
             type="button"
             onClick={closeSettings}
-            className="bg-card/85 text-text shrink-0 rounded-card px-2 py-1 text-body"
+            className="bg-card-hover text-text shrink-0 rounded-card px-2 py-1 text-body"
           >
             Close
           </button>
@@ -237,7 +237,7 @@ export function SettingsPanel(): JSX.Element | null {
             <button
               type="button"
               onClick={() => void runInstall()}
-              className="bg-card/85 text-text shrink-0 rounded-card px-3 py-1 text-body"
+              className="bg-card-hover text-text shrink-0 rounded-card px-3 py-1 text-body"
             >
               Install and restart
             </button>
@@ -366,7 +366,7 @@ export function SettingsPanel(): JSX.Element | null {
                     <span className="text-text text-body">{label}</span>
                     <div className="mt-1">
                       <span
-                        className="bg-card/85 text-text rounded-card px-2 py-0.5 text-meta"
+                        className="bg-card-hover text-text rounded-card px-2 py-0.5 text-meta"
                         title={hotkey.code}
                       >
                         {prettyHotkey(hotkey)}
@@ -380,7 +380,7 @@ export function SettingsPanel(): JSX.Element | null {
                       setHints((h) => ({ ...h, [field]: undefined }));
                       setRecording(isRecording ? null : field);
                     }}
-                    className="bg-card/85 text-text shrink-0 rounded-card px-3 py-1 text-body"
+                    className="bg-card-hover text-text shrink-0 rounded-card px-3 py-1 text-body"
                   >
                     {isRecording ? 'Press keys…' : 'Change'}
                   </button>
@@ -407,7 +407,7 @@ export function SettingsPanel(): JSX.Element | null {
               type="button"
               onClick={() => void runCheck()}
               disabled={checking}
-              className="bg-card/85 text-text rounded-card px-3 py-1 text-body disabled:cursor-not-allowed disabled:opacity-50"
+              className="bg-card-hover text-text rounded-card px-3 py-1 text-body disabled:cursor-not-allowed disabled:opacity-50"
             >
               {checking ? 'Checking…' : 'Check now'}
             </button>
@@ -415,7 +415,7 @@ export function SettingsPanel(): JSX.Element | null {
               <button
                 type="button"
                 onClick={() => void runInstall()}
-                className="bg-card/85 text-accent rounded-card px-3 py-1 text-body"
+                className="bg-card-hover text-accent rounded-card px-3 py-1 text-body"
               >
                 Install and restart
               </button>

@@ -191,6 +191,7 @@ pub fn default_settings() -> Settings {
         },
         start_at_login: false,
         hide_from_taskbar: false,
+        opaque_window: false,
         double_shift_capture: false,
         double_shift_window_ms: 300,
         check_for_updates: true,

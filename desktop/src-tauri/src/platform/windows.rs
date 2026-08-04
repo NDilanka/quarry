@@ -211,6 +211,32 @@ impl PlatformOps for WindowsPlatform {
             .map_err(|e| e.to_string())
     }
 
+    fn set_backdrop(&self, window: &tauri::WebviewWindow, enabled: bool) -> PlatformResult<bool> {
+        if !enabled {
+            let _ = window_vibrancy::clear_acrylic(window);
+            return Ok(false);
+        }
+        // DWMSBT_TRANSIENTWINDOW is only reachable from build 22621. Below that,
+        // window-vibrancy falls back to SetWindowCompositionAttribute, which is
+        // the path with the documented window-drag lag — so we simply decline.
+        if windows_build() < 22621 {
+            return Ok(false);
+        }
+        // Honour the system setting. Acrylic silently degrades to a flat colour
+        // when transparency is off, and a flat 85%-opacity panel over nothing is
+        // worse than an opaque one.
+        if !transparency_enabled() {
+            return Ok(false);
+        }
+        match window_vibrancy::apply_acrylic(window, Some((0, 0, 0, 0))) {
+            Ok(()) => Ok(true),
+            Err(e) => {
+                eprintln!("backdrop: acrylic unavailable: {e}");
+                Ok(false)
+            }
+        }
+    }
+
     fn accent_color(&self) -> String {
         use windows::core::w;
         use windows::Win32::Foundation::ERROR_SUCCESS;
@@ -260,6 +286,61 @@ impl PlatformOps for WindowsPlatform {
     }
 }
 
+/// Current Windows build number, 0 if unreadable.
+fn windows_build() -> u32 {
+    use windows::core::w;
+    use windows::Win32::Foundation::ERROR_SUCCESS;
+    use windows::Win32::System::Registry::{
+        RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ,
+    };
+    let mut buf = [0u16; 32];
+    let mut size: u32 = (buf.len() * 2) as u32;
+    // SAFETY: buf and size describe the same stack buffer; names are static.
+    let rc = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            w!(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"),
+            w!("CurrentBuild"),
+            RRF_RT_REG_SZ,
+            None,
+            Some(buf.as_mut_ptr() as *mut core::ffi::c_void),
+            Some(&mut size),
+        )
+    };
+    if rc != ERROR_SUCCESS {
+        return 0;
+    }
+    let len = buf.iter().position(|&c| c == 0).unwrap_or(0);
+    String::from_utf16_lossy(&buf[..len]).trim().parse().unwrap_or(0)
+}
+
+/// HKCU ... Themes\Personalize\EnableTransparency. Defaults to true when absent.
+fn transparency_enabled() -> bool {
+    use windows::core::w;
+    use windows::Win32::Foundation::ERROR_SUCCESS;
+    use windows::Win32::System::Registry::{
+        RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD,
+    };
+    let mut value: u32 = 1;
+    let mut size: u32 = std::mem::size_of::<u32>() as u32;
+    // SAFETY: value and size describe the same stack local; names are static.
+    let rc = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"),
+            w!("EnableTransparency"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some(&mut value as *mut u32 as *mut core::ffi::c_void),
+            Some(&mut size),
+        )
+    };
+    if rc != ERROR_SUCCESS {
+        return true;
+    }
+    value != 0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -270,5 +351,11 @@ mod tests {
         assert_eq!(s.len(), 7);
         assert!(s.starts_with('#'));
         assert!(s[1..].chars().all(|c| c.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn windows_build_is_plausible() {
+        let build = windows_build();
+        assert!(build == 0 || build > 7000, "build={}", build);
     }
 }

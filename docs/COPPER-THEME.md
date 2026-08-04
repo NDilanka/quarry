@@ -38,7 +38,8 @@ Colour tokens are stored as **space-separated RGB triplets** so Tailwind's opaci
 | Token | Tailwind utility | Light | Dark | Note |
 |---|---|---|---|---|
 | `--q-panel-rgb` | `bg-panel` | `236 236 238` | `31 31 31` | the window material base |
-| `--q-card-rgb` | `bg-card` | `255 255 255` | `255 255 255` | **used at 0.75 / 0.06 alpha, never solid** |
+| `--q-card-rgb` | `bg-card` | `248 248 248` | `42 42 42` | **solid — apply no alpha modifier.** See the note below |
+| `--q-card-hover-rgb` | `bg-card-hover` | `255 255 255` | `51 51 51` | hover state |
 | `--q-field-rgb` | `bg-field` | `245 246 248` | `34 34 34` | search + composer; darker and cooler than a card |
 | `--q-text-rgb` | `text-text` | `10 10 10` | `232 232 232` | |
 | `--q-text-2-rgb` | `text-secondary` | `90 92 94` | `166 166 166` | section headers, subtitles. Dark is the measured `#A6A6A6`, i.e. white at 60% already composited over the panel — so components use `text-secondary` at full alpha in BOTH themes |
@@ -55,6 +56,17 @@ Colour tokens are stored as **space-separated RGB triplets** so Tailwind's opaci
 **Dark card fill is [INFERRED]**, not measured — the only dark screenshot is the empty state, so no
 card, selected card, section header, rule or toast is observable in dark mode. Derived by inverting
 the light relationship: `rgb(255 255 255 / 0.06)` over the `#1F1F1F` panel → ≈`#2A2A2A`.
+
+### Why the card token is solid, and not white-at-75%
+
+The reference card measures as `rgba(255,255,255,0.75)` over the panel. Expressing that literally —
+one white token plus a `/75` modifier in components — **breaks dark mode**, because the same white
+token at 75% over a near-black panel yields a near-white card. That shipped and was caught by looking
+at the running app; no test or typecheck can see it, since Tailwind class names are just strings.
+
+So the token stores the **composited result** per theme (`#F8F8F8` light, `#2A2A2A` dark) and
+components write a bare `bg-card`. The measured light appearance is preserved exactly, dark is
+sane, and the panel keeps carrying the translucency. **Never write `bg-card/<number>`.**
 
 ### Radii
 
@@ -211,3 +223,21 @@ Windows cannot round a window past 8px and Microsoft states arbitrary radii are 
   still reads correctly in that fallback instead of turning into a clear pane.
 - An **Opaque window** setting forces `bg-panel` to full alpha for the ~5% of GPUs that render
   transparent windows fully black.
+
+### MEASURED: `WS_EX_LAYERED` defeats the acrylic backdrop
+
+Microsoft documents nothing about this and no public tracker reports it either way, so it was
+measured on the real window (build 26200, acrylic confirmed applied):
+
+| State | Result |
+|---|---|
+| acrylic only | panel is opaque and readable; nothing behind shows through |
+| acrylic + `WS_EX_LAYERED` @ alpha 200 | windows behind are **legible and SHARP** — the blur is gone |
+| `DwmGetWindowAttribute(38)` in both states | returns `3` either way |
+
+The layered alpha composites the window against the raw desktop and the material stops contributing.
+**The attribute readback is worthless as a check** — it reports what was *set*, never what renders.
+Anything asserting on it is asserting that a call succeeded, not that an effect exists.
+
+Consequence: the panel-opacity slider and the translucent backdrop are mutually exclusive. Ship them
+that way and say so in the UI, rather than offering a slider that silently destroys the material.

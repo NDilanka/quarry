@@ -5,14 +5,19 @@
  * the viewport plus overscan are mounted, so row rendering cost is bounded and
  * never proportional to the result set size.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { chooseVault, getNote } from '../api/bindings';
+import type { SearchHit } from '../api/types';
 import { useNotesStore } from '../store/notes';
 import { useUiStore } from '../store/ui';
 import { NoteCard } from './NoteCard';
+
+type Row =
+  | { kind: 'header'; section: string }
+  | { kind: 'note'; hit: SearchHit };
 
 export function NoteList(): JSX.Element {
   const hits = useNotesStore((s) => s.hits);
@@ -35,10 +40,44 @@ export function NoteList(): JSX.Element {
   const canReorder = query.sort === 'manual';
 
   const parentRef = useRef<HTMLDivElement>(null);
+
+  // Build flattened row array: insert header rows before section boundaries
+  const rows = useMemo(() => {
+    if (hits.length === 0) return [];
+    const result: Row[] = [];
+    let lastSection: string | null = null;
+    for (const hit of hits) {
+      if (hit.section !== lastSection) {
+        result.push({ kind: 'header', section: hit.section });
+        lastSection = hit.section;
+      }
+      result.push({ kind: 'note', hit });
+    }
+    return result;
+  }, [hits]);
+
+  // Map a focused note index to its row index for virtualization
+  const getRowIndexForHitIndex = useCallback(
+    (hitIndex: number): number => {
+      let noteCount = 0;
+      for (let i = 0; i < rows.length; i++) {
+        if (rows[i]?.kind === 'note') {
+          if (noteCount === hitIndex) return i;
+          noteCount++;
+        }
+      }
+      return rows.length - 1;
+    },
+    [rows],
+  );
+
   const rowVirtualizer = useVirtualizer({
-    count: hits.length,
+    count: rows.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => 96,
+    estimateSize: (index) => {
+      const row = rows[index];
+      return row?.kind === 'header' ? 48 : 96;
+    },
     overscan: 8,
   });
 
@@ -89,12 +128,12 @@ export function NoteList(): JSX.Element {
         case 'ArrowDown':
           e.preventDefault();
           setFocusedIndex(Math.min(index + 1, hits.length - 1));
-          rowVirtualizer.scrollToIndex(Math.min(index + 1, hits.length - 1));
+          rowVirtualizer.scrollToIndex(getRowIndexForHitIndex(Math.min(index + 1, hits.length - 1)));
           break;
         case 'ArrowUp':
           e.preventDefault();
           setFocusedIndex(Math.max(index - 1, 0));
-          rowVirtualizer.scrollToIndex(Math.max(index - 1, 0));
+          rowVirtualizer.scrollToIndex(getRowIndexForHitIndex(Math.max(index - 1, 0)));
           break;
         case 'Space':
           e.preventDefault();
@@ -118,7 +157,7 @@ export function NoteList(): JSX.Element {
           break;
       }
     },
-    [focusedIndex, hits, rowVirtualizer, beginEdit],
+    [focusedIndex, hits, rowVirtualizer, beginEdit, getRowIndexForHitIndex],
   );
 
   const handleToggle = useCallback(
@@ -226,14 +265,14 @@ export function NoteList(): JSX.Element {
             }}
           >
             {rowVirtualizer.getVirtualItems().map((v) => {
-              const hit = hits[v.index];
-              if (!hit) return null;
+              const row = rows[v.index];
+              if (!row) return null;
+
               return (
                 <div
                   key={v.key}
                   data-index={v.index}
                   ref={rowVirtualizer.measureElement}
-                  className={v.index === focusedIndex ? 'ring-1 ring-accent' : ''}
                   style={{
                     position: 'absolute',
                     top: 0,
@@ -242,20 +281,35 @@ export function NoteList(): JSX.Element {
                     transform: `translateY(${v.start}px)`,
                   }}
                 >
-                  <NoteCard
-                    hit={hit}
-                    selected={selected.has(hit.id)}
-                    onToggleSelect={handleToggle}
-                    draggable={canReorder}
-                    onDragStart={handleDragStart}
-                    onDragOver={handleDragOver}
-                    onDrop={handleDrop}
-                    editing={editingId === hit.id}
-                    editInitial={editingId === hit.id ? editBody : undefined}
-                    onBeginEdit={beginEdit}
-                    onCommitEdit={commitEdit}
-                    onCancelEdit={cancelEdit}
-                  />
+                  {row.kind === 'header' ? (
+                    <div className="flex items-center gap-2.5 px-3 py-4 text-section font-semibold uppercase tracking-section text-secondary">
+                      <span className="whitespace-nowrap">{row.section}</span>
+                      <div className="h-px flex-1 bg-rule" />
+                    </div>
+                  ) : (
+                    <div
+                      className={
+                        focusedIndex < hits.length && hits[focusedIndex]?.id === row.hit.id
+                          ? 'ring-1 ring-accent'
+                          : ''
+                      }
+                    >
+                      <NoteCard
+                        hit={row.hit}
+                        selected={selected.has(row.hit.id)}
+                        onToggleSelect={handleToggle}
+                        draggable={canReorder}
+                        onDragStart={handleDragStart}
+                        onDragOver={handleDragOver}
+                        onDrop={handleDrop}
+                        editing={editingId === row.hit.id}
+                        editInitial={editingId === row.hit.id ? editBody : undefined}
+                        onBeginEdit={beginEdit}
+                        onCommitEdit={commitEdit}
+                        onCancelEdit={cancelEdit}
+                      />
+                    </div>
+                  )}
                 </div>
               );
             })}

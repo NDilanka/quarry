@@ -67,6 +67,12 @@ pub trait PlatformOps: Send + Sync {
     /// Per-window opacity for pinned-HUD mode. Requires `WS_EX_LAYERED`.
     fn set_opacity(&self, window: &tauri::WebviewWindow, opacity: f32) -> PlatformResult<()>;
 
+    /// Apply or clear the translucent window backdrop.
+    ///
+    /// Returns Ok(false) when the OS cannot honour it, so the caller can leave the
+    /// panel opaque rather than shipping a setting that silently does nothing.
+    fn set_backdrop(&self, window: &tauri::WebviewWindow, enabled: bool) -> PlatformResult<bool>;
+
     /// The user's OS accent colour as `#RRGGBB`. Falls back to `#007AFF`.
     ///
     /// The reference app follows the OS accent (see COPPER-THEME.md §6), and

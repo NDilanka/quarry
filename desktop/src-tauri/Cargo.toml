@@ -35,6 +35,13 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [target.'cfg(windows)'.dependencies]
+# Acrylic/mica window backdrops via DWM.
+#
+# Unlike the `windows` crate below, this crate takes
+# `impl raw_window_handle::HasWindowHandle` rather than a raw HWND, so it does
+# not need to match the `windows` crate version the rest of the file pins.
+window-vibrancy = "0.8"
+
 # Raw Win32 for the things Tauri does not expose reliably:
 # WS_EX_NOACTIVATE / WS_EX_TOOLWINDOW, foreground-window capture and restore.
 #

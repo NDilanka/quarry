@@ -248,7 +248,7 @@ export function CommandPalette(): JSX.Element | null {
                 type="button"
                 onClick={cmd.run}
                 onMouseEnter={() => setHighlight(i)}
-                className={`block w-full px-3 py-1.5 text-left text-body hover:bg-card/85 ${
+                className={`block w-full px-3 py-1.5 text-left text-body hover:bg-card-hover ${
                   i === highlight ? 'bg-accent text-white' : 'text-secondary'
                 }`}
               >

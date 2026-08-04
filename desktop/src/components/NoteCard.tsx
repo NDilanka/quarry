@@ -127,8 +127,8 @@ export const NoteCard = memo(function NoteCard({
   };
 
   const baseStyles = [
-    'relative block w-full rounded-card bg-card/75 px-3 py-2 text-left transition-colors',
-    'hover:bg-card/85',
+    'relative block w-full rounded-card bg-card px-3 py-2 text-left transition-colors',
+    'hover:bg-card-hover',
     selected ? 'ring-2 ring-accent' : '',
   ].join(' ');
 

@@ -13,6 +13,7 @@ export default {
       colors: {
         panel: 'rgb(var(--q-panel-rgb) / <alpha-value>)',
         card: 'rgb(var(--q-card-rgb) / <alpha-value>)',
+        'card-hover': 'rgb(var(--q-card-hover-rgb) / <alpha-value>)',
         field: 'rgb(var(--q-field-rgb) / <alpha-value>)',
         text: 'rgb(var(--q-text-rgb) / <alpha-value>)',
         secondary: 'rgb(var(--q-text-2-rgb) / <alpha-value>)',

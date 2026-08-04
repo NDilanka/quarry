@@ -164,6 +164,12 @@ export interface Settings {
   keybindings: Keybindings;
   start_at_login: boolean;
   hide_from_taskbar: boolean;
+  /**
+   * Force an opaque window. Escape hatch: a minority of graphics drivers
+   * render transparent windows fully black, and a user who hits that cannot
+   * read the UI well enough to find a setting that is hidden behind it.
+   */
+  opaque_window: boolean;
   /** Opt-in: needs a low-level keyboard hook. */
   double_shift_capture: boolean;
   double_shift_window_ms: number;

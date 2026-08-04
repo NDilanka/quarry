@@ -26,7 +26,11 @@
 :root,
 :root[data-theme='light'] {
   --q-panel-rgb: 236 236 238;
-  --q-card-rgb: 255 255 255;
+  /* Composited result of white-at-75%-over-panel. Store solid because applying
+     the alpha in components broke dark mode: white at 75% over near-black yields
+     near-white. This token is the final blended colour per theme. */
+  --q-card-rgb: 248 248 248;
+  --q-card-hover-rgb: 255 255 255;
   --q-field-rgb: 245 246 248;
   --q-text-rgb: 10 10 10;
   --q-text-2-rgb: 90 92 94;
@@ -49,7 +53,8 @@
 
 :root[data-theme='dark'] {
   --q-panel-rgb: 31 31 31;
-  --q-card-rgb: 255 255 255;
+  --q-card-rgb: 42 42 42;
+  --q-card-hover-rgb: 51 51 51;
   --q-field-rgb: 34 34 34;
   --q-text-rgb: 232 232 232;
   --q-text-2-rgb: 166 166 166;
@@ -68,7 +73,8 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --q-panel-rgb: 31 31 31;
-    --q-card-rgb: 255 255 255;
+    --q-card-rgb: 42 42 42;
+    --q-card-hover-rgb: 51 51 51;
     --q-field-rgb: 34 34 34;
     --q-text-rgb: 232 232 232;
     --q-text-2-rgb: 166 166 166;

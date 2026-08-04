@@ -112,6 +112,7 @@ fn non_default_settings() -> Settings {
         },
         start_at_login: true,
         hide_from_taskbar: true,
+        opaque_window: false,
         double_shift_capture: true,
         double_shift_window_ms: 500,
         check_for_updates: false,
