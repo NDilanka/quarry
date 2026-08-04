@@ -20,6 +20,7 @@
     "dialog:allow-open",
     "global-shortcut:default",
     "opener:allow-open-url",
-    "opener:allow-reveal-item-in-dir"
+    "opener:allow-reveal-item-in-dir",
+    "updater:default"
   ]
 }

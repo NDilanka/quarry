@@ -33,6 +33,17 @@
       "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data:; style-src 'self' 'unsafe-inline'"
     }
   },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/NDilanka/quarry/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      },
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDU3RUIzMjc1Q0U0QkU3QkQKUldTOTUwdk9kVExyVnhqVUpCOWxOZ3Z3QmNzaktIL25uUXpuRjZVUGRYOGV5NUVBSG1jekFJNksK"
+    }
+  },
   "bundle": {
     "active": true,
     "targets": ["nsis", "app", "dmg", "appimage", "deb", "rpm"],

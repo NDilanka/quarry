@@ -1,0 +1,86 @@
+name: Release
+
+# Cut a release by pushing a tag:  git tag v0.1.0 && git push origin v0.1.0
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: windows
+            args: ''
+          # macOS and Linux build here, but neither platform layer is
+          # implemented yet (PlatformOps has a Windows impl only), so these are
+          # expected to fail until Waves 6 and 7 land. They are listed so the
+          # matrix is honest about what is missing rather than silently
+          # shipping Windows only.
+          # - os: macos-latest
+          #   label: macos
+          #   args: '--target universal-apple-darwin'
+          # - os: ubuntu-22.04
+          #   label: linux
+          #   args: ''
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: desktop/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: desktop/pnpm-lock.yaml
+
+      - name: Install frontend deps
+        working-directory: desktop
+        run: pnpm install --frozen-lockfile
+
+      # tauri-action runs beforeBuildCommand (pnpm build) itself, then bundles
+      # and signs. The signing keys come from repo secrets and never touch the
+      # repo; without them the updater artifacts are simply not produced, and
+      # the build still succeeds — which would ship an un-updatable release, so
+      # the guard below fails loudly instead.
+      - name: Check signing secrets are present
+        shell: bash
+        run: |
+          if [ -z "${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}" ]; then
+            echo "::error::TAURI_SIGNING_PRIVATE_KEY is not set. Releases would be unsignable and clients could never update."
+            exit 1
+          fi
+          echo "signing key present"
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: desktop
+          tagName: ${{ github.ref_name }}
+          releaseName: 'Quarry ${{ github.ref_name }}'
+          releaseBody: |
+            Local-first capture for AI-assisted work.
+
+            Windows only for now — the macOS and Linux platform layers are not
+            implemented yet.
+          releaseDraft: true
+          prerelease: false
+          includeUpdaterJson: true
+          args: ${{ matrix.args }}

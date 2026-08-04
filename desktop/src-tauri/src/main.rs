@@ -24,6 +24,11 @@ fn main() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        // The ONLY network call Quarry ever makes, and the user can turn it off
+        // in Settings. Signature verification is mandatory and cannot be
+        // disabled — an update that does not verify against the public key
+        // baked into this binary is refused.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState::new())
         .setup(|app| {
             tray::install(app)?;
