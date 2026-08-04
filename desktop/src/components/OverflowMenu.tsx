@@ -11,12 +11,20 @@ export function OverflowMenu(): JSX.Element {
   const notesStore = useNotesStore();
   const uiStore = useUiStore();
 
-  const handleButtonClick = () => {
-    if (buttonRef.current) {
-      const rect = buttonRef.current.getBoundingClientRect();
-      setMenuPos({ x: rect.right, y: rect.bottom });
-      setIsOpen(true);
+  // The menu previously closed itself on the opening click because the click event
+  // propagated to the document listener before the menu mounted. Now we toggle and
+  // stop propagation to prevent that. The ContextMenu also listens on mousedown
+  // instead of click, so the opening mousedown completes before the menu mounts.
+  const handleButtonClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (isOpen) {
+      setIsOpen(false);
+      return;
     }
+    const rect = buttonRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    setMenuPos({ x: rect.right, y: rect.bottom + 4 });
+    setIsOpen(true);
   };
 
   const handleMenuClose = () => {
@@ -115,6 +123,7 @@ export function OverflowMenu(): JSX.Element {
       <button
         ref={buttonRef}
         onClick={handleButtonClick}
+        onMouseDown={(e) => e.stopPropagation()}
         aria-label="More"
         aria-haspopup="menu"
         aria-expanded={isOpen}

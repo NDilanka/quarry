@@ -51,11 +51,6 @@ export function ContextMenu(props: ContextMenuProps): JSX.Element | null {
     setPosition({ x: newX, y: newY });
   }, [props.x, props.y, estimatedHeight]);
 
-  // Return null if no items
-  if (flatItems.length === 0) {
-    return null;
-  }
-
   // Get non-disabled item indices
   const enabledIndices = flatItems
     .map((_, i) => i)
@@ -102,7 +97,7 @@ export function ContextMenu(props: ContextMenuProps): JSX.Element | null {
     }
   };
 
-  // Handle document clicks
+  // Handle document clicks — use mousedown to avoid catching the opening click
   const handleDocumentClick = (e: MouseEvent) => {
     if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
       props.onClose();
@@ -114,18 +109,24 @@ export function ContextMenu(props: ContextMenuProps): JSX.Element | null {
     props.onClose();
   };
 
-  // Setup listeners
+  // Setup listeners. Hooks must not sit behind a conditional return, so this effect
+  // is placed before the early return below.
   useEffect(() => {
     document.addEventListener('keydown', handleKeyDown);
-    document.addEventListener('click', handleDocumentClick);
+    document.addEventListener('mousedown', handleDocumentClick);
     window.addEventListener('blur', handleWindowBlur);
 
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
-      document.removeEventListener('click', handleDocumentClick);
+      document.removeEventListener('mousedown', handleDocumentClick);
       window.removeEventListener('blur', handleWindowBlur);
     };
-  }, [highlightedIndex, flatItems, props]);
+  }, [highlightedIndex, enabledIndices.length, props.onClose]);
+
+  // Return null if no items
+  if (flatItems.length === 0) {
+    return null;
+  }
 
   // Handle item selection
   const handleItemClick = (index: number) => {

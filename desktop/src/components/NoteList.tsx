@@ -34,6 +34,7 @@ export function NoteList(): JSX.Element {
   const [overPos, setOverPos] = useState<'before' | 'after'>('after');
 
   const [focusedIndex, setFocusedIndex] = useState(0);
+  const [listHasFocus, setListHasFocus] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editBody, setEditBody] = useState('');
 
@@ -256,6 +257,8 @@ export function NoteList(): JSX.Element {
           ref={parentRef}
           tabIndex={0}
           onKeyDown={handleKeyDown}
+          onFocus={() => setListHasFocus(true)}
+          onBlur={() => setListHasFocus(false)}
           className="h-full min-h-0 overflow-auto outline-none px-[15px]"
         >
           <div
@@ -289,9 +292,11 @@ export function NoteList(): JSX.Element {
                   ) : (
                     <div
                       className={
-                        focusedIndex < hits.length && hits[focusedIndex]?.id === row.hit.id
-                          ? 'ring-1 ring-accent'
-                          : ''
+                        listHasFocus &&
+                        focusedIndex < hits.length &&
+                        hits[focusedIndex]?.id === row.hit.id
+                          ? 'ring-1 ring-accent pb-3'
+                          : 'pb-3'
                       }
                     >
                       <NoteCard

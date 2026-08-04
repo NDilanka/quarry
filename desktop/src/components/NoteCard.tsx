@@ -15,6 +15,7 @@ import { memo, useEffect, useRef, useState } from 'react';
 import type { DragEvent, KeyboardEvent, MouseEvent } from 'react';
 import { openDeeplink } from '../api/bindings';
 import type { SearchHit } from '../api/types';
+import { useNotesStore } from '../store/notes';
 
 export interface NoteCardProps {
   hit: SearchHit;
@@ -89,18 +90,28 @@ export const NoteCard = memo(function NoteCard({
     }
   };
 
-  const onClick = (e: MouseEvent<HTMLButtonElement>) => {
+  const onClick = (e: MouseEvent<HTMLDivElement>) => {
     onToggleSelect(hit.id, e.ctrlKey || e.metaKey);
+  };
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      onClick(e as unknown as MouseEvent<HTMLDivElement>);
+    } else if (e.key === ' ') {
+      e.preventDefault();
+      void useNotesStore.getState().setDone(hit.id, !hit.done);
+    }
   };
 
   const handleDoubleClick = () => onBeginEdit?.(hit.id);
 
-  const handleDragStart = (e: DragEvent<HTMLButtonElement>) => {
+  const handleDragStart = (e: DragEvent<HTMLDivElement>) => {
     e.dataTransfer.effectAllowed = 'move';
     onDragStart?.(hit.id);
   };
 
-  const handleDragOver = (e: DragEvent<HTMLButtonElement>) => {
+  const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     if (!onDragOver) return;
     const r = e.currentTarget.getBoundingClientRect();
@@ -109,13 +120,13 @@ export const NoteCard = memo(function NoteCard({
     onDragOver(hit.id, pos);
   };
 
-  const handleDrop = (e: DragEvent<HTMLButtonElement>) => {
+  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setDropPos(null);
     onDrop?.();
   };
 
-  const handleDragLeave = (e: DragEvent<HTMLButtonElement>) => {
+  const handleDragLeave = (e: DragEvent<HTMLDivElement>) => {
     if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
     setDropPos(null);
   };
@@ -152,9 +163,11 @@ export const NoteCard = memo(function NoteCard({
   }
 
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       onClick={onClick}
+      onKeyDown={handleKeyDown}
       onDoubleClick={handleDoubleClick}
       aria-pressed={selected}
       draggable={draggable}
@@ -180,12 +193,18 @@ export const NoteCard = memo(function NoteCard({
       )}
 
       {/* Done-toggle circle: Ø16, stroke 1.5px, at x=12 y=10 from card top-left */}
-      <div
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          void useNotesStore.getState().setDone(hit.id, !hit.done);
+        }}
+        aria-label={hit.done ? 'Mark as not done' : 'Mark as done'}
+        aria-pressed={hit.done}
         className={[
           'absolute left-[12px] top-[10px] flex h-4 w-4 items-center justify-center rounded-full border-[1.5px]',
           hit.done ? 'border-accent bg-accent' : 'border-check',
         ].join(' ')}
-        aria-hidden="true"
       >
         {hit.done && (
           <svg
@@ -203,7 +222,7 @@ export const NoteCard = memo(function NoteCard({
             />
           </svg>
         )}
-      </div>
+      </button>
 
       {/* Content area — text left inset = 34px from card edge */}
       <div className="flex items-start pl-[22px]">
@@ -281,6 +300,6 @@ export const NoteCard = memo(function NoteCard({
           </button>
         ) : null}
       </div>
-    </button>
+    </div>
   );
 });
