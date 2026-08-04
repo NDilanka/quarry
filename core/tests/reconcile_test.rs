@@ -305,7 +305,11 @@ fn report_elapsed_and_scanned_populated() {
     // macOS, so a positive-duration assertion fails whenever the code is fast.
     // Bound it instead — this catches a hang or a runaway loop, which is the
     // only thing worth asserting about a duration here.
-    assert!(report.elapsed_ms < 10_000, "scan took {} ms", report.elapsed_ms);
+    assert!(
+        report.elapsed_ms < 10_000,
+        "scan took {} ms",
+        report.elapsed_ms
+    );
     assert_eq!(index.count().unwrap(), 3);
 }
 
