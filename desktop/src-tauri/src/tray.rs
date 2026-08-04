@@ -1,24 +1,196 @@
-//! Tray icon and menu. STUB — Wave 3.
+//! Tray icon and menu. Wave 3.
 //!
 //! Quarry is a tray-first app: it runs all day and should cost nothing to leave
 //! running. Note for later waves — Tauri emits NO tray mouse events on Linux,
 //! so the tray must stay usable as a menu-only affordance.
 
+use quarry_core::types::{Hotkey, NoteKind, PanelMode};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{Emitter, Manager};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
+
+/// Where the user was before we showed the panel, so hide can hand focus back.
+static PREV: std::sync::OnceLock<std::sync::Mutex<Option<crate::platform::ForegroundHandle>>> =
+    std::sync::OnceLock::new();
+
+fn prev_lock() -> &'static std::sync::Mutex<Option<crate::platform::ForegroundHandle>> {
+    PREV.get_or_init(|| std::sync::Mutex::new(None))
+}
+
 /// Install the tray icon and its menu.
 ///
 /// Menu: Show/Hide panel · Toggle pinned HUD · Open vault folder ·
-/// Rebuild index · Settings · Quit.
-pub fn install(_app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
-    todo!("Wave 3: tray.rs")
+/// Rebuild index · Quit.
+pub fn install(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let show = MenuItem::with_id(app, "toggle_panel", "Show / Hide panel", true, None::<&str>)?;
+    let hud = MenuItem::with_id(app, "toggle_hud", "Toggle pinned HUD", true, None::<&str>)?;
+    let vault = MenuItem::with_id(app, "open_vault", "Open vault folder", true, None::<&str>)?;
+    let rebuild = MenuItem::with_id(app, "rebuild_index", "Rebuild index", true, None::<&str>)?;
+    let sep = PredefinedMenuItem::separator(app)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show, &hud, &vault, &rebuild, &sep, &quit])?;
+
+    TrayIconBuilder::new()
+        .icon(
+            app.default_window_icon()
+                .cloned()
+                .ok_or("no default window icon")?,
+        )
+        .menu(&menu)
+        .tooltip("Quarry")
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "toggle_panel" => toggle_panel(app),
+            "toggle_hud" => toggle_hud(app),
+            "open_vault" => emit_action(app, "open_vault"),
+            "rebuild_index" => emit_action(app, "rebuild_index"),
+            "quit" => app.exit(0),
+            other => eprintln!("tray: unknown menu event: {other}"),
+        })
+        .build(app)?;
+
+    // Register the capture hotkey from settings. A conflict with another
+    // process must never prevent startup — warn and let the user rebind.
+    let hotkey = app
+        .state::<crate::state::AppState>()
+        .settings
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .keybindings
+        .capture_selection
+        .clone();
+    let accelerator = accelerator_string(&hotkey);
+    let sc: Shortcut = accelerator.parse().map_err(|e| format!("{e:?}"))?;
+    match app
+        .global_shortcut()
+        .on_shortcut(sc, |app, _shortcut, _event| {
+            match crate::capture::capture_selection(app, crate::platform::current().as_ref()) {
+                Ok((text, source)) => {
+                    let state = app.state::<crate::state::AppState>();
+                    let section = state
+                        .settings
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .active_section
+                        .clone();
+                    match state.with_vault(|v, i| {
+                        quarry_core::ops::create(v, i, &text, &section, NoteKind::Note, source)
+                            .map_err(|e| e.to_string())
+                    }) {
+                        Ok(note) => {
+                            if let Err(e) = app.emit("note-captured", note) {
+                                eprintln!("tray: failed to emit note-captured: {e}");
+                            }
+                        }
+                        Err(e) => eprintln!("tray: failed to create note from capture: {e}"),
+                    }
+                }
+                Err(e) => eprintln!("tray: hotkey capture failed: {e}"),
+            }
+            if let Err(e) = show_panel(app) {
+                eprintln!("tray: hotkey show_panel failed: {e}");
+            }
+        }) {
+        Ok(()) => {}
+        Err(e) => eprintln!(
+            "tray: could not register capture hotkey '{accelerator}' \
+             (in use by another app?); rebind it in Settings: {e:?}"
+        ),
+    }
+
+    Ok(())
 }
 
 /// Show the panel, remembering the previous foreground window first so it can
 /// be handed back on hide.
-pub fn show_panel(_app: &tauri::AppHandle) -> Result<(), String> {
-    todo!("Wave 3: tray.rs")
+pub fn show_panel(app: &tauri::AppHandle) -> Result<(), String> {
+    let plat = crate::platform::current();
+    if let Some(h) = plat.remember_foreground() {
+        *prev_lock().lock().unwrap_or_else(|e| e.into_inner()) = Some(h);
+    }
+    let window = app
+        .get_webview_window(crate::state::PANEL_LABEL)
+        .ok_or_else(|| format!("panel window '{}' not found", crate::state::PANEL_LABEL))?;
+    window.show().map_err(|e| e.to_string())?;
+    window.set_focus().map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 /// Hide the panel and return focus to wherever it came from.
-pub fn hide_panel(_app: &tauri::AppHandle) -> Result<(), String> {
-    todo!("Wave 3: tray.rs")
+pub fn hide_panel(app: &tauri::AppHandle) -> Result<(), String> {
+    let window = app
+        .get_webview_window(crate::state::PANEL_LABEL)
+        .ok_or_else(|| format!("panel window '{}' not found", crate::state::PANEL_LABEL))?;
+    window.hide().map_err(|e| e.to_string())?;
+    let prev = prev_lock().lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some(h) = prev {
+        if let Err(e) = crate::platform::current().restore_foreground(h) {
+            eprintln!("tray: failed to restore foreground window: {e}");
+        }
+    }
+    Ok(())
+}
+
+fn toggle_panel(app: &tauri::AppHandle) {
+    let result = match app.get_webview_window(crate::state::PANEL_LABEL) {
+        Some(window) => match window.is_visible() {
+            Ok(true) => hide_panel(app),
+            Ok(false) => show_panel(app),
+            Err(e) => Err(e.to_string()),
+        },
+        None => Err(format!(
+            "panel window '{}' not found",
+            crate::state::PANEL_LABEL
+        )),
+    };
+    if let Err(e) = result {
+        eprintln!("tray: toggle_panel failed: {e}");
+    }
+}
+
+fn toggle_hud(app: &tauri::AppHandle) {
+    let Some(window) = app.get_webview_window(crate::state::PANEL_LABEL) else {
+        eprintln!(
+            "tray: panel window '{}' not found",
+            crate::state::PANEL_LABEL
+        );
+        return;
+    };
+    let settings = app.state::<crate::state::AppState>();
+    let mut guard = settings.settings.lock().unwrap_or_else(|e| e.into_inner());
+    let new_mode = match guard.panel_mode {
+        PanelMode::Normal => PanelMode::PinnedHud,
+        PanelMode::PinnedHud => PanelMode::Normal,
+    };
+    if let Err(e) = crate::platform::current().set_panel_mode(&window, new_mode) {
+        eprintln!("tray: failed to set panel mode: {e}");
+        return;
+    }
+    guard.panel_mode = new_mode;
+}
+
+fn emit_action(app: &tauri::AppHandle, action: &'static str) {
+    if let Err(e) = app.emit("tray-action", action) {
+        eprintln!("tray: failed to emit '{action}': {e}");
+    }
+}
+
+/// Turn a stored `Hotkey` into a `Shortcut` accelerator string, in the same
+/// order the plugin expects: modifiers first, then the physical key code.
+fn accelerator_string(h: &Hotkey) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+    if h.ctrl {
+        parts.push("Ctrl");
+    }
+    if h.shift {
+        parts.push("Shift");
+    }
+    if h.alt {
+        parts.push("Alt");
+    }
+    if h.meta {
+        parts.push("Super");
+    }
+    parts.push(h.code.as_str());
+    parts.join("+")
 }

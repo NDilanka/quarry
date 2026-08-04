@@ -33,7 +33,13 @@ serde_json = "1"
 [target.'cfg(windows)'.dependencies]
 # Raw Win32 for the things Tauri does not expose reliably:
 # WS_EX_NOACTIVATE / WS_EX_TOOLWINDOW, foreground-window capture and restore.
-windows = { version = "0.58", features = [
+#
+# MUST match the `windows` version tauri itself links (2.11.5 -> windows 0.61).
+# `WebviewWindow::hwnd()` hands back tauri's HWND, and two different versions of
+# the windows crate produce two incompatible HWND types that will never unify —
+# the errors point at trait bounds and read like a feature-flag problem, which
+# sends you looking in the wrong place entirely. Bump this in lockstep with tauri.
+windows = { version = "0.61", features = [
   "Win32_Foundation",
   "Win32_UI_WindowsAndMessaging",
   "Win32_UI_Input_KeyboardAndMouse",

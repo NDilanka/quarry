@@ -1,10 +1,30 @@
-//! Windows implementation of [`PlatformOps`]. STUB — Wave 3.
+//! Windows implementation of [`PlatformOps`]. Wave 3 — implemented.
 //!
 //! This is the ONLY file in the crate allowed to use `unsafe`, and only for
 //! direct Win32 calls.
 
 use super::{ForegroundApp, ForegroundHandle, PlatformOps, PlatformResult};
 use quarry_core::types::{Capabilities, PanelMode};
+
+use windows::core::{BOOL, PWSTR};
+use windows::Win32::Foundation::{CloseHandle, COLORREF, HANDLE, HWND};
+use windows::Win32::System::Threading::{
+    AttachThreadInput, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
+    PROCESS_QUERY_LIMITED_INFORMATION,
+};
+use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetForegroundWindow, GetWindowLongPtrW, GetWindowTextW, GetWindowThreadProcessId,
+    IsWindowVisible, SetForegroundWindow, SetLayeredWindowAttributes, SetWindowLongPtrW,
+    SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_NOTOPMOST, HWND_TOPMOST, LWA_ALPHA,
+    SET_WINDOW_POS_FLAGS, SHOW_WINDOW_CMD, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SW_HIDE, SW_SHOWNOACTIVATE,
+};
+
+const WS_EX_NOACTIVATE: isize = 0x0800_0000;
+const WS_EX_TOOLWINDOW: isize = 0x0000_0080;
+const WS_EX_APPWINDOW: isize = 0x0004_0000;
+const WS_EX_LAYERED: isize = 0x0008_0000;
 
 pub struct WindowsPlatform;
 
@@ -22,30 +42,182 @@ impl Default for WindowsPlatform {
 
 impl PlatformOps for WindowsPlatform {
     fn remember_foreground(&self) -> Option<ForegroundHandle> {
-        todo!("Wave 3: platform/windows.rs")
+        // Sound: no pointers or buffers cross the boundary; the returned HWND is an owned, non-borrowed handle.
+        let hwnd: HWND = unsafe { GetForegroundWindow() };
+        if hwnd.0.is_null() {
+            None
+        } else {
+            Some(ForegroundHandle(hwnd.0 as isize))
+        }
     }
 
-    fn restore_foreground(&self, _h: ForegroundHandle) -> PlatformResult<()> {
-        todo!("Wave 3: platform/windows.rs")
+    fn restore_foreground(&self, h: ForegroundHandle) -> PlatformResult<()> {
+        let target = HWND(h.0 as *mut _);
+        // Sound: GetWindowThreadProcessId only writes plain u32 out-slots; both handles are live this session.
+        let (cur_tid, tgt_tid) = unsafe {
+            let cur: HWND = GetForegroundWindow();
+            let mut dummy = 0u32;
+            let cur_tid = GetWindowThreadProcessId(cur, Some(&mut dummy as *mut u32));
+            let tgt_tid = GetWindowThreadProcessId(target, Some(&mut dummy as *mut u32));
+            (cur_tid, tgt_tid)
+        };
+        // Sound: the tids were fetched above from live windows and we detach in this same block regardless of outcome.
+        let ok = unsafe {
+            let _ = AttachThreadInput(cur_tid, tgt_tid, true);
+            let ok: BOOL = SetForegroundWindow(target);
+            let _ = SetFocus(Some(target));
+            let _ = AttachThreadInput(cur_tid, tgt_tid, false);
+            ok.as_bool()
+        };
+        if ok {
+            Ok(())
+        } else {
+            Err("SetForegroundWindow was refused".into())
+        }
     }
 
     fn foreground_app(&self) -> ForegroundApp {
-        todo!("Wave 3: platform/windows.rs")
+        // Sound: GetForegroundWindow returns an owned handle and takes no buffers.
+        let hwnd: HWND = unsafe { GetForegroundWindow() };
+        if hwnd.0.is_null() {
+            return ForegroundApp::default();
+        }
+        let mut pid = 0u32;
+        // Sound: the window is live and the second argument is a plain u32 out-slot.
+        unsafe {
+            GetWindowThreadProcessId(hwnd, Some(&mut pid as *mut u32));
+        }
+        if pid == 0 {
+            return ForegroundApp::default();
+        }
+        // Sound: pid was just read from the live foreground window, so the process token is valid.
+        let process: HANDLE =
+            match unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) } {
+                Ok(h) => h,
+                Err(_) => return ForegroundApp::default(),
+            };
+        let mut path_buf = [0u16; 512];
+        let mut len = 512u32;
+        // Sound: path_buf is a stack array alive for the whole call and the handle is ours.
+        let path = unsafe {
+            QueryFullProcessImageNameW(
+                process,
+                PROCESS_NAME_WIN32,
+                PWSTR(path_buf.as_mut_ptr()),
+                &mut len,
+            )
+        };
+        // Sound: CloseHandle releases exactly the one handle OpenProcess returned above.
+        unsafe {
+            let _ = CloseHandle(process);
+        }
+        let app = match path {
+            Ok(()) => {
+                let name = String::from_utf16_lossy(&path_buf[..len as usize])
+                    .split('\\')
+                    .next_back()
+                    .unwrap_or("")
+                    .to_string();
+                if name.is_empty() {
+                    None
+                } else {
+                    Some(name)
+                }
+            }
+            Err(_) => None,
+        };
+        let mut title_buf = [0u16; 512];
+        // Sound: title_buf is a stack array alive for the call and hwnd is a live top-level window.
+        let n = unsafe { GetWindowTextW(hwnd, &mut title_buf[..]) };
+        let title = if n > 0 {
+            let t = String::from_utf16_lossy(&title_buf[..n as usize])
+                .trim()
+                .to_string();
+            if t.is_empty() {
+                None
+            } else {
+                Some(t)
+            }
+        } else {
+            None
+        };
+        ForegroundApp { app, title }
     }
 
-    fn set_panel_mode(&self, _window: &tauri::WebviewWindow, _mode: PanelMode) -> PlatformResult<()> {
-        todo!("Wave 3: platform/windows.rs")
+    fn set_panel_mode(&self, window: &tauri::WebviewWindow, mode: PanelMode) -> PlatformResult<()> {
+        let hwnd = window.hwnd().map_err(|e| e.to_string())?;
+        // Sound: hwnd comes from Tauri and is a live top-level window owned by us.
+        let ex: isize = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) };
+        let (ex, z) = match mode {
+            PanelMode::Normal => (ex & !WS_EX_NOACTIVATE, HWND_NOTOPMOST),
+            PanelMode::PinnedHud => (ex | WS_EX_NOACTIVATE, HWND_TOPMOST),
+        };
+        // Sound: same live hwnd; we only rewrite the extended-style bitmask on our own window.
+        unsafe {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex);
+        }
+        let flags: SET_WINDOW_POS_FLAGS =
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED;
+        // Sound: zero-sized, non-moving flags mean no window memory is touched.
+        unsafe { SetWindowPos(hwnd, Some(z), 0, 0, 0, 0, flags) }.map_err(|e| e.to_string())
     }
 
-    fn set_skip_taskbar(&self, _window: &tauri::WebviewWindow, _skip: bool) -> PlatformResult<()> {
-        todo!("Wave 3: platform/windows.rs")
+    fn set_skip_taskbar(&self, window: &tauri::WebviewWindow, skip: bool) -> PlatformResult<()> {
+        let hwnd = window.hwnd().map_err(|e| e.to_string())?;
+        // Sound: hwnd is a live Tauri window; IsWindowVisible only reads window state.
+        let was_visible = unsafe { IsWindowVisible(hwnd) }.as_bool();
+        if was_visible {
+            // Sound: hiding a live window touches no memory we own.
+            unsafe {
+                let _ = ShowWindow(hwnd, SW_HIDE);
+            }
+        }
+        // Sound: same live hwnd; the extended-style read is confined to our own window.
+        let ex: isize = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) };
+        let ex = if skip {
+            (ex | WS_EX_TOOLWINDOW) & !WS_EX_APPWINDOW
+        } else {
+            (ex & !WS_EX_TOOLWINDOW) | WS_EX_APPWINDOW
+        };
+        // Sound: the new style is a bitmask over integer constants, so there is no aliasing risk.
+        unsafe {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex);
+        }
+        if was_visible {
+            let cmd: SHOW_WINDOW_CMD = SW_SHOWNOACTIVATE;
+            // Sound: hwnd is still live and we never activate, so the user's focus is untouched.
+            unsafe {
+                let _ = ShowWindow(hwnd, cmd);
+            }
+        }
+        Ok(())
     }
 
-    fn set_opacity(&self, _window: &tauri::WebviewWindow, _opacity: f32) -> PlatformResult<()> {
-        todo!("Wave 3: platform/windows.rs")
+    fn set_opacity(&self, window: &tauri::WebviewWindow, opacity: f32) -> PlatformResult<()> {
+        let hwnd = window.hwnd().map_err(|e| e.to_string())?;
+        let opacity = opacity.clamp(0.3, 1.0);
+        // Sound: hwnd is a live Tauri window; the layered bit only alters its own styles.
+        let ex: isize = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) };
+        unsafe {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | WS_EX_LAYERED);
+        }
+        let alpha = (opacity * 255.0) as u8;
+        // Sound: LWA_ALPHA writes a plain u8 into the window's compositing state.
+        unsafe { SetLayeredWindowAttributes(hwnd, COLORREF(0), alpha, LWA_ALPHA) }
+            .map_err(|e| e.to_string())
     }
 
     fn capabilities(&self) -> Capabilities {
-        todo!("Wave 3: platform/windows.rs")
+        Capabilities {
+            global_hotkey: true,
+            always_on_top: "full".to_string(),
+            non_activating_panel: true,
+            hide_from_taskbar: true,
+            foreground_app_name: true,
+            foreground_window_title: true,
+            tray_mouse_events: true,
+            clipboard_images: true,
+            notes: Vec::new(),
+        }
     }
 }

@@ -1,4 +1,4 @@
-//! Tauri IPC handlers. STUB — Wave 3.
+//! Tauri IPC handlers.
 //!
 //! CONTRACT: these contain ZERO logic. Each one parses arguments, calls
 //! `quarry_core`, and maps the error to a String for the frontend toast. Any
@@ -9,11 +9,15 @@
 //! in desktop/src/api/bindings.ts. Do not rename them on one side only.
 
 use crate::state::AppState;
+use quarry_core::config;
 use quarry_core::types::{
     Capabilities, ConflictFile, Note, NoteId, NoteKind, PanelMode, Provenance, Query,
     ReconcileReport, SearchHit, Settings,
 };
+use quarry_core::{ops, reconcile, search, QuarryError};
+use tauri::Manager;
 use tauri::State;
+use tauri_plugin_opener::OpenerExt;
 
 type R<T> = Result<T, String>;
 
@@ -21,59 +25,70 @@ type R<T> = Result<T, String>;
 
 #[tauri::command]
 pub fn get_settings(_state: State<AppState>) -> R<Settings> {
-    todo!("Wave 3: commands.rs")
+    config::load_settings().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn save_settings(_state: State<AppState>, _settings: Settings) -> R<()> {
-    todo!("Wave 3: commands.rs")
+    config::save_settings(&_settings).map_err(|e| e.to_string())?;
+    *_state.settings.lock().map_err(|e| e.to_string())? = _settings;
+    Ok(())
 }
 
 #[tauri::command]
 pub fn get_capabilities() -> R<Capabilities> {
-    todo!("Wave 3: commands.rs")
+    Ok(crate::platform::current().capabilities())
 }
 
 #[tauri::command]
 pub fn choose_vault(_state: State<AppState>, _path: String) -> R<ReconcileReport> {
-    todo!("Wave 3: commands.rs")
+    _state.open_vault(std::path::Path::new(&_path))
 }
 
 #[tauri::command]
 pub fn rebuild_index(_state: State<AppState>) -> R<ReconcileReport> {
-    todo!("Wave 3: commands.rs")
+    _state.with_vault(|v, i| reconcile::rebuild(v, i).map_err(|e| e.to_string()))
 }
 
 // --- reading ---------------------------------------------------------------
 
 #[tauri::command]
 pub fn search_notes(_state: State<AppState>, _query: Query) -> R<Vec<SearchHit>> {
-    todo!("Wave 3: commands.rs")
+    _state.with_vault(|_v, i| search::search(i, &_query).map_err(|e| e.to_string()))
 }
 
 #[tauri::command]
 pub fn count_notes(_state: State<AppState>, _query: Query) -> R<u64> {
-    todo!("Wave 3: commands.rs")
+    _state.with_vault(|_v, i| search::count(i, &_query).map_err(|e| e.to_string()))
 }
 
 #[tauri::command]
 pub fn get_note(_state: State<AppState>, _id: NoteId) -> R<Note> {
-    todo!("Wave 3: commands.rs")
+    _state.with_vault(|v, i| {
+        let rel = i
+            .get(&_id)
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| QuarryError::NoteNotFound(_id.clone()).to_string())?
+            .rel_path;
+        v.read_note(&rel)
+            .map(|(note, _)| note)
+            .map_err(|e| e.to_string())
+    })
 }
 
 #[tauri::command]
 pub fn list_sections(_state: State<AppState>) -> R<Vec<(String, u64)>> {
-    todo!("Wave 3: commands.rs")
+    _state.with_vault(|_v, i| i.sections().map_err(|e| e.to_string()))
 }
 
 #[tauri::command]
 pub fn list_tags(_state: State<AppState>) -> R<Vec<(String, u64)>> {
-    todo!("Wave 3: commands.rs")
+    _state.with_vault(|_v, i| i.tags().map_err(|e| e.to_string()))
 }
 
 #[tauri::command]
 pub fn list_conflicts(_state: State<AppState>) -> R<Vec<ConflictFile>> {
-    todo!("Wave 3: commands.rs")
+    _state.with_vault(|v, _i| v.find_conflicts().map_err(|e| e.to_string()))
 }
 
 // --- writing ---------------------------------------------------------------
@@ -86,27 +101,29 @@ pub fn create_note(
     _kind: NoteKind,
     _source: Provenance,
 ) -> R<Note> {
-    todo!("Wave 3: commands.rs")
+    _state.with_vault(|v, i| {
+        ops::create(v, i, &_body, &_section, _kind, _source).map_err(|e| e.to_string())
+    })
 }
 
 #[tauri::command]
 pub fn update_note_body(_state: State<AppState>, _id: NoteId, _body: String) -> R<Note> {
-    todo!("Wave 3: commands.rs")
+    _state.with_vault(|v, i| ops::update_body(v, i, &_id, &_body).map_err(|e| e.to_string()))
 }
 
 #[tauri::command]
 pub fn set_done(_state: State<AppState>, _id: NoteId, _value: bool) -> R<()> {
-    todo!("Wave 3: commands.rs")
+    _state.with_vault(|v, i| ops::set_done(v, i, &_id, _value).map_err(|e| e.to_string()))
 }
 
 #[tauri::command]
 pub fn set_pinned(_state: State<AppState>, _id: NoteId, _value: bool) -> R<()> {
-    todo!("Wave 3: commands.rs")
+    _state.with_vault(|v, i| ops::set_pinned(v, i, &_id, _value).map_err(|e| e.to_string()))
 }
 
 #[tauri::command]
 pub fn set_section(_state: State<AppState>, _id: NoteId, _value: String) -> R<()> {
-    todo!("Wave 3: commands.rs")
+    _state.with_vault(|v, i| ops::set_section(v, i, &_id, &_value).map_err(|e| e.to_string()))
 }
 
 #[tauri::command]
@@ -116,7 +133,7 @@ pub fn bulk_tag(
     _add: Vec<String>,
     _remove: Vec<String>,
 ) -> R<()> {
-    todo!("Wave 3: commands.rs")
+    _state.with_vault(|v, i| ops::bulk_tag(v, i, &_ids, &_add, &_remove).map_err(|e| e.to_string()))
 }
 
 #[tauri::command]
@@ -126,55 +143,95 @@ pub fn reorder_note(
     _before: Option<NoteId>,
     _after: Option<NoteId>,
 ) -> R<()> {
-    todo!("Wave 3: commands.rs")
+    _state.with_vault(|v, i| {
+        ops::reorder(v, i, &_id, _before.as_ref(), _after.as_ref()).map_err(|e| e.to_string())
+    })
 }
 
 #[tauri::command]
 pub fn merge_notes(_state: State<AppState>, _ids: Vec<NoteId>) -> R<Note> {
-    todo!("Wave 3: commands.rs")
+    _state.with_vault(|v, i| ops::merge(v, i, &_ids).map_err(|e| e.to_string()))
 }
 
 #[tauri::command]
 pub fn archive_note(_state: State<AppState>, _id: NoteId) -> R<()> {
-    todo!("Wave 3: commands.rs")
+    _state.with_vault(|v, i| ops::archive(v, i, &_id).map_err(|e| e.to_string()))
 }
 
 /// `format` is "markdown" | "json" | "numbered".
 #[tauri::command]
 pub fn export_notes(_state: State<AppState>, _ids: Vec<NoteId>, _format: String) -> R<String> {
-    todo!("Wave 3: commands.rs")
+    _state.with_vault(|v, _i| match _format.as_str() {
+        "markdown" => ops::export_markdown(v, &_ids).map_err(|e| e.to_string()),
+        "json" => ops::export_json(v, &_ids).map_err(|e| e.to_string()),
+        "numbered" => ops::copy_as_numbered_list(v, &_ids).map_err(|e| e.to_string()),
+        other => Err(format!("unknown export format: {other}")),
+    })
 }
 
 // --- capture & attachments -------------------------------------------------
 
 #[tauri::command]
-pub fn capture_selection(_app: tauri::AppHandle, _state: State<AppState>) -> R<Note> {
-    todo!("Wave 3: commands.rs")
+pub fn capture_selection(app: tauri::AppHandle, state: State<AppState>) -> R<Note> {
+    let platform = crate::platform::current();
+    let (text, source) = crate::capture::capture_selection(&app, platform.as_ref())?;
+    let section = state
+        .settings
+        .lock()
+        .map_err(|e| e.to_string())?
+        .active_section
+        .clone();
+    state.with_vault(|v, i| {
+        quarry_core::ops::create(
+            v,
+            i,
+            &text,
+            &section,
+            quarry_core::types::NoteKind::Note,
+            source,
+        )
+        .map_err(|e| e.to_string())
+    })
 }
 
 #[tauri::command]
 pub fn put_attachment(_state: State<AppState>, _bytes: Vec<u8>, _ext: String) -> R<String> {
-    todo!("Wave 3: commands.rs")
+    _state.with_vault(|v, _i| v.put_attachment(&_bytes, &_ext).map_err(|e| e.to_string()))
 }
 
 // --- window & shell --------------------------------------------------------
 
 #[tauri::command]
 pub fn set_panel_mode(_app: tauri::AppHandle, _mode: PanelMode) -> R<()> {
-    todo!("Wave 3: commands.rs")
+    let window = _app
+        .get_webview_window(crate::state::PANEL_LABEL)
+        .ok_or_else(|| "panel window not found".to_string())?;
+    crate::platform::current().set_panel_mode(&window, _mode)
 }
 
 #[tauri::command]
 pub fn hide_panel(_app: tauri::AppHandle) -> R<()> {
-    todo!("Wave 3: commands.rs")
+    let window = _app
+        .get_webview_window(crate::state::PANEL_LABEL)
+        .ok_or_else(|| "panel window not found".to_string())?;
+    window.hide().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn open_deeplink(_app: tauri::AppHandle, _url: String) -> R<()> {
-    todo!("Wave 3: commands.rs")
+    _app.opener()
+        .open_url(_url, None::<&str>)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub fn reveal_in_file_manager(_state: State<AppState>, _rel_path: String) -> R<()> {
-    todo!("Wave 3: commands.rs")
+pub fn reveal_in_file_manager(
+    app: tauri::AppHandle,
+    _state: State<AppState>,
+    _rel_path: String,
+) -> R<()> {
+    let abs = _state.with_vault(|v, _i| v.abs(&_rel_path).map_err(|e| e.to_string()))?;
+    app.opener()
+        .reveal_item_in_dir(abs)
+        .map_err(|e| e.to_string())
 }
