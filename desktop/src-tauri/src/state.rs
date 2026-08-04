@@ -4,7 +4,7 @@
 //! change the shape.
 
 use quarry_core::index::Index;
-use quarry_core::types::{PanelMode, Settings};
+use quarry_core::types::Settings;
 use quarry_core::vault::Vault;
 use std::sync::Mutex;
 use tauri::{Emitter, Manager};
@@ -91,13 +91,12 @@ pub fn init_panel(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         ))
     })?;
     let state = app.state::<AppState>();
-    let (panel_mode, hide_from_taskbar, panel_opacity, opaque_window) = {
+    let (panel_mode, hide_from_taskbar, panel_opacity) = {
         let settings = state.settings.lock().unwrap_or_else(|e| e.into_inner());
         (
             settings.panel_mode,
             settings.hide_from_taskbar,
             settings.panel_opacity,
-            settings.opaque_window,
         )
     };
     let platform = crate::platform::current();
@@ -114,32 +113,18 @@ pub fn init_panel(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     if let Err(e) = platform.set_opacity(&window, panel_opacity) {
         eprintln!("startup: could not apply opacity: {e}");
     }
-    let want_backdrop = !opaque_window && panel_mode != PanelMode::PinnedHud;
-    // Pinned-HUD mode sets WS_EX_NOACTIVATE, and acrylic is reported not to render on non-activatable windows.
-    match platform.set_backdrop(&window, want_backdrop) {
-        Ok(applied) => eprintln!("startup: backdrop applied = {applied}"),
-        Err(e) => eprintln!("startup: backdrop failed: {e}"),
-    }
 
-    // Apply rounded region to clip the DWM backdrop across the whole window.
-    if let Err(e) = platform.set_rounded_region(&window, 32.0) {
-        eprintln!("startup: rounded region failed: {e}");
-    }
-
-    // Re-apply rounded region on resize and scale factor changes, since the
-    // region is in device pixels against a fixed rect.
-    let w = window.clone();
-    window.on_window_event(move |event| {
-        match event {
-            tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. } => {
-                let platform = crate::platform::current();
-                if let Err(e) = platform.set_rounded_region(&w, 32.0) {
-                    eprintln!("window event: rounded region failed: {e}");
-                }
-            }
-            _ => {}
-        }
-    });
+    // The window is shaped by CSS `border-radius` alone, deliberately.
+    //
+    // SetWindowRgn can clip the window to a rounded rect, but a GDI region is a
+    // 1-bit mask with no anti-aliasing, so its curve is a visible stair-step. CSS
+    // rounding IS anti-aliased, but it cannot clip a DWM acrylic backdrop, which
+    // is painted across the whole window rect underneath the webview and leaks
+    // past the CSS curve as a light crescent at each corner. Whichever is more
+    // restrictive defines the visible edge, so the two cannot be reconciled.
+    //
+    // Smooth corners won. `set_backdrop` and `set_rounded_region` remain
+    // implemented in platform/ for whenever this trade-off is revisited.
 
     // Deliberately left HIDDEN and untouched here: tauri.conf.json creates it
     // `visible: false`, and the hotkey path later just show()s and focuses it.

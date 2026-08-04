@@ -71,6 +71,7 @@ pub trait PlatformOps: Send + Sync {
     ///
     /// Returns Ok(false) when the OS cannot honour it, so the caller can leave the
     /// panel opaque rather than shipping a setting that silently does nothing.
+    #[allow(dead_code)]
     fn set_backdrop(&self, window: &tauri::WebviewWindow, enabled: bool) -> PlatformResult<bool>;
 
     /// Clip the window to a rounded rectangle.
@@ -80,6 +81,9 @@ pub trait PlatformOps: Send + Sync {
     /// surface, so the corners render square however the panel is styled.
     /// `radius` is in CSS pixels; the implementation scales it by the window's
     /// DPI factor.
+    ///
+    /// Retained for future use when the acrylic backdrop trade-off is revisited.
+    #[allow(dead_code)]
     fn set_rounded_region(&self, window: &tauri::WebviewWindow, radius: f64) -> PlatformResult<()>;
 
     /// The user's OS accent colour as `#RRGGBB`. Falls back to `#007AFF`.

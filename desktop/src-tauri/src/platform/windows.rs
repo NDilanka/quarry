@@ -33,6 +33,8 @@ const FALLBACK_ACCENT: &str = "#007AFF";
 // Raw Win32 FFI bindings for functions not exported by the windows crate in version 0.61.
 extern "system" {
     /// Converts the client-area coordinates to screen coordinates.
+    /// Retained for use by set_rounded_region, which is itself retained for future use.
+    #[allow(dead_code)]
     fn ClientToScreen(hwnd: HWND, lpPoint: *mut POINT) -> BOOL;
 }
 
@@ -355,6 +357,8 @@ impl PlatformOps for WindowsPlatform {
 }
 
 /// Current Windows build number, 0 if unreadable.
+/// Retained for use by set_backdrop, which is itself retained for future use.
+#[allow(dead_code)]
 fn windows_build() -> u32 {
     use windows::core::w;
     use windows::Win32::Foundation::ERROR_SUCCESS;
@@ -383,6 +387,8 @@ fn windows_build() -> u32 {
 }
 
 /// HKCU ... Themes\Personalize\EnableTransparency. Defaults to true when absent.
+/// Retained for use by set_backdrop, which is itself retained for future use.
+#[allow(dead_code)]
 fn transparency_enabled() -> bool {
     use windows::core::w;
     use windows::Win32::Foundation::ERROR_SUCCESS;

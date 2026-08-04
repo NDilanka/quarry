@@ -224,6 +224,30 @@ Windows cannot round a window past 8px and Microsoft states arbitrary radii are 
 - An **Opaque window** setting forces `bg-panel` to full alpha for the ~5% of GPUs that render
   transparent windows fully black.
 
+### MEASURED: smooth 32px corners and a DWM backdrop are incompatible
+
+Three facts, established on the real window:
+
+1. `SetWindowRgn` **can** clip the window — including the system-drawn backdrop — to a rounded rect,
+   and `PtInRegion` confirms an exact 32px radius. But a GDI region is a **1-bit mask with no
+   anti-aliasing**, so its curve is a visible stair-step. That is what "sharp corners" looks like.
+2. CSS `border-radius` **is** anti-aliased, but it cannot clip the acrylic backdrop, which DWM paints
+   across the whole window rect underneath the webview. The backdrop then leaks past the CSS curve as
+   a light crescent in each corner.
+3. Whichever of the two is more restrictive defines the visible edge, so there is no radius pairing
+   that reconciles them.
+
+Windows' own rounding is anti-aliased but fixed at 8px, and Microsoft states arbitrary radii are
+unsupported. So: **32px smooth corners, or a translucent backdrop. Not both.**
+
+Quarry takes the corners. The panel is opaque `bg-panel`, shaped by CSS alone, with no region and no
+backdrop. `set_backdrop` and `set_rounded_region` stay implemented in `platform/` for whenever this
+is revisited.
+
+A note on verifying any of this: `Graphics.CopyFromScreen` does **not** reflect DWM's composited
+output for a region-clipped window — it reported corner pixels as opaque while `PtInRegion` proved
+they were clipped. Use `PtInRegion` for shape questions, and a real screenshot tool for appearance.
+
 ### MEASURED: `WS_EX_LAYERED` defeats the acrylic backdrop
 
 Microsoft documents nothing about this and no public tracker reports it either way, so it was

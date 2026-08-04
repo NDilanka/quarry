@@ -78,9 +78,11 @@ export default function App() {
 
   return (
     // The OS window is transparent with no decorations, so the panel's rounded
-    // corners, translucent fill and drop shadow are all drawn in CSS. overflow-hidden
-    // is required or the note list's square corners punch through the 32px radius.
-    <div className="relative flex h-full flex-col overflow-hidden rounded-panel bg-panel/85 shadow-panel">
+    // corners, fill and drop shadow are all drawn in CSS. overflow-hidden is
+    // required or the note list's square corners punch through the 32px radius.
+    // The panel is fully opaque because with no acrylic backdrop, transparency
+    // shows the raw desktop, making windows behind legible and distracting.
+    <div className="relative flex h-full flex-col overflow-hidden rounded-panel bg-panel shadow-panel">
       <div className="drag-region flex items-center gap-2 px-[14px] pb-[13px] pt-[14px]">
         <div className="no-drag min-w-0 flex-1">
           <SearchBar />
