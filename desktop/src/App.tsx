@@ -35,6 +35,7 @@ import { PromptButtons } from './components/PromptButtons';
 import { useSettingsStore } from './store/settings';
 import { useNotesStore } from './store/notes';
 import { useUiStore } from './store/ui';
+import { useTrayActions } from './hooks/useTrayActions';
 
 /**
  * Errors from Rust reach the user here or not at all — the panel has no visible
@@ -69,6 +70,10 @@ export default function App() {
   const loadSettings = useSettingsStore((s) => s.load);
   const theme = useSettingsStore((s) => s.settings?.theme ?? 'system');
   const refresh = useNotesStore((s) => s.refresh);
+
+  // Tray menu items and the quick-capture hotkey arrive as `tray-action`
+  // events; without this the tray is decorative.
+  useTrayActions();
 
   useEffect(() => {
     void loadSettings();

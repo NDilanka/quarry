@@ -2,8 +2,8 @@
  * One capture, rendered as a card. The list virtualizes rows, so this
  * component must stay cheap: no layout reads, no timers, no date library.
  */
-import { memo, useState } from 'react';
-import type { DragEvent, MouseEvent } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
+import type { DragEvent, KeyboardEvent, MouseEvent } from 'react';
 import { openDeeplink } from '../api/bindings';
 import type { SearchHit } from '../api/types';
 
@@ -15,6 +15,13 @@ export interface NoteCardProps {
   onDragStart?: (id: string) => void;
   onDragOver?: (id: string, position: 'before' | 'after') => void;
   onDrop?: () => void;
+  /** Inline edit mode: renders a textarea in place of the snippet. */
+  editing?: boolean;
+  /** Full body used to seed the editor. NOT hit.snippet — that is truncated. */
+  editInitial?: string;
+  onBeginEdit?: (id: string) => void;
+  onCommitEdit?: (id: string, body: string) => void;
+  onCancelEdit?: () => void;
 }
 
 /** Inline relative time: "now", "2m", "3h", "5d". RFC3339 UTC input. */
@@ -35,12 +42,49 @@ export const NoteCard = memo(function NoteCard({
   onDragStart,
   onDragOver,
   onDrop,
+  editing = false,
+  editInitial = '',
+  onBeginEdit,
+  onCommitEdit,
+  onCancelEdit,
 }: NoteCardProps): JSX.Element {
   const [dropPos, setDropPos] = useState<'before' | 'after' | null>(null);
+  const [value, setValue] = useState(editInitial);
+  const cancelled = useRef(false);
+
+  useEffect(() => {
+    if (editing) {
+      cancelled.current = false;
+      setValue(editInitial);
+    }
+  }, [editing, editInitial]);
+
+  const commitEdit = () => {
+    if (cancelled.current) return;
+    cancelled.current = true;
+    onCommitEdit?.(hit.id, value);
+  };
+
+  const cancelEdit = () => {
+    cancelled.current = true;
+    onCancelEdit?.();
+  };
+
+  const handleEditorKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      cancelEdit();
+    } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      commitEdit();
+    }
+  };
 
   const onClick = (e: MouseEvent<HTMLButtonElement>) => {
     onToggleSelect(hit.id, e.ctrlKey || e.metaKey);
   };
+
+  const handleDoubleClick = () => onBeginEdit?.(hit.id);
 
   const handleDragStart = (e: DragEvent<HTMLButtonElement>) => {
     e.dataTransfer.effectAllowed = 'move';
@@ -73,25 +117,47 @@ export const NoteCard = memo(function NoteCard({
     void openDeeplink(hit.source.url);
   };
 
+  const rootClass = [
+    'block w-full border-l-2 bg-surface px-3 py-2.5 text-left',
+    hit.pinned ? 'border-accent' : 'border-transparent',
+    dropPos === 'before' ? 'border-t-2 border-accent' : '',
+    dropPos === 'after' ? 'border-b-2 border-accent' : '',
+    'hover:bg-surface-hover',
+    selected ? 'ring-2 ring-accent' : 'ring-0',
+    hit.done ? 'opacity-50' : '',
+  ].join(' ');
+
+  if (editing) {
+    return (
+      <div className={rootClass}>
+        <textarea
+          value={value}
+          autoFocus
+          rows={Math.max(3, value.split('\n').length)}
+          onChange={(e) => {
+            cancelled.current = false;
+            setValue(e.target.value);
+          }}
+          onKeyDown={handleEditorKeyDown}
+          onBlur={commitEdit}
+          className="w-full rounded border border-accent bg-bg p-2 text-sm text-text"
+        />
+      </div>
+    );
+  }
+
   return (
     <button
       type="button"
       onClick={onClick}
+      onDoubleClick={handleDoubleClick}
       aria-pressed={selected}
       draggable={draggable}
       onDragStart={draggable ? handleDragStart : undefined}
       onDragOver={draggable ? handleDragOver : undefined}
       onDragLeave={draggable ? handleDragLeave : undefined}
       onDrop={draggable ? handleDrop : undefined}
-      className={[
-        'block w-full border-l-2 bg-surface px-3 py-2.5 text-left',
-        hit.pinned ? 'border-accent' : 'border-transparent',
-        dropPos === 'before' ? 'border-t-2 border-accent' : '',
-        dropPos === 'after' ? 'border-b-2 border-accent' : '',
-        'hover:bg-surface-hover',
-        selected ? 'ring-2 ring-accent' : 'ring-0',
-        hit.done ? 'opacity-50' : '',
-      ].join(' ')}
+      className={rootClass}
     >
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">

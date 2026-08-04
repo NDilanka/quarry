@@ -63,6 +63,7 @@ fn main() {
             commands::put_attachment,
             commands::set_panel_mode,
             commands::hide_panel,
+            commands::reregister_hotkeys,
             commands::open_deeplink,
             commands::reveal_in_file_manager,
         ])

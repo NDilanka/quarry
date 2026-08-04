@@ -125,6 +125,16 @@ export const setPanelMode = (mode: PanelMode) =>
 
 export const hidePanel = () => invoke<void>('hide_panel');
 
+/**
+ * Re-read the saved keybindings and rebind every global shortcut.
+ *
+ * Shortcuts are registered once at startup, so without this a rebind would only
+ * take effect after a restart — and the user would reasonably conclude the
+ * setting was broken. Returns the accelerators that could NOT be registered
+ * (already owned by another process) so the UI can say which one to change.
+ */
+export const reregisterHotkeys = () => invoke<string[]>('reregister_hotkeys');
+
 /** `claude://…`, `cursor://…`, `https://…`. Opens in the OS handler. */
 export const openDeeplink = (url: string) => invoke<void>('open_deeplink', { url });
 

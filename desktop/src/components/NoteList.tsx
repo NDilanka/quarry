@@ -5,10 +5,11 @@
  * the viewport plus overscan are mounted, so row rendering cost is bounded and
  * never proportional to the result set size.
  */
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { chooseVault } from '../api/bindings';
+import { chooseVault, getNote } from '../api/bindings';
 import { useNotesStore } from '../store/notes';
 import { useUiStore } from '../store/ui';
 import { NoteCard } from './NoteCard';
@@ -27,6 +28,10 @@ export function NoteList(): JSX.Element {
   const [overId, setOverId] = useState<string | null>(null);
   const [overPos, setOverPos] = useState<'before' | 'after'>('after');
 
+  const [focusedIndex, setFocusedIndex] = useState(0);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editBody, setEditBody] = useState('');
+
   const canReorder = query.sort === 'manual';
 
   const parentRef = useRef<HTMLDivElement>(null);
@@ -36,6 +41,85 @@ export function NoteList(): JSX.Element {
     estimateSize: () => 96,
     overscan: 8,
   });
+
+  useEffect(() => {
+    setFocusedIndex(0);
+    if (editingId != null && !hits.some((h) => h.id === editingId)) {
+      setEditingId(null);
+      setEditBody('');
+    }
+  }, [hits, editingId]);
+
+  const beginEdit = useCallback(async (id: string) => {
+    try {
+      const note = await getNote(id);
+      setEditBody(note.body);
+      setEditingId(id);
+    } catch (e) {
+      useUiStore.getState().toast(String(e), 'error');
+    }
+  }, []);
+
+  const commitEdit = useCallback(
+    (id: string, body: string) => {
+      const previous = editBody;
+      setEditingId(null);
+      setEditBody('');
+      if (previous === body) return;
+      void useNotesStore.getState().updateBody(id, body);
+    },
+    [editBody],
+  );
+
+  const cancelEdit = useCallback(() => {
+    setEditingId(null);
+    setEditBody('');
+    parentRef.current?.focus();
+  }, []);
+
+  const handleKeyDown = useCallback(
+    (e: ReactKeyboardEvent<HTMLDivElement>) => {
+      if (document.activeElement?.tagName === 'TEXTAREA') return;
+      if (hits.length === 0) return;
+      const index = Math.min(Math.max(focusedIndex, 0), hits.length - 1);
+      const hit = hits[index];
+      if (!hit) return;
+
+      switch (e.code) {
+        case 'ArrowDown':
+          e.preventDefault();
+          setFocusedIndex(Math.min(index + 1, hits.length - 1));
+          rowVirtualizer.scrollToIndex(Math.min(index + 1, hits.length - 1));
+          break;
+        case 'ArrowUp':
+          e.preventDefault();
+          setFocusedIndex(Math.max(index - 1, 0));
+          rowVirtualizer.scrollToIndex(Math.max(index - 1, 0));
+          break;
+        case 'Space':
+          e.preventDefault();
+          void useNotesStore.getState().setDone(hit.id, !hit.done);
+          break;
+        case 'KeyP':
+          e.preventDefault();
+          void useNotesStore.getState().setPinned(hit.id, !hit.pinned);
+          break;
+        case 'KeyE':
+        case 'Enter':
+          e.preventDefault();
+          void beginEdit(hit.id);
+          break;
+        case 'Delete':
+        case 'Backspace':
+          e.preventDefault();
+          void useNotesStore.getState().archive(hit.id);
+          break;
+        default:
+          break;
+      }
+    },
+    [focusedIndex, hits, rowVirtualizer, beginEdit],
+  );
 
   const handleToggle = useCallback(
     (id: string, additive: boolean) => {
@@ -129,7 +213,12 @@ export function NoteList(): JSX.Element {
           </div>
         )
       ) : (
-        <div ref={parentRef} className="h-full min-h-0 overflow-auto">
+        <div
+          ref={parentRef}
+          tabIndex={0}
+          onKeyDown={handleKeyDown}
+          className="h-full min-h-0 overflow-auto outline-none"
+        >
           <div
             style={{
               height: `${rowVirtualizer.getTotalSize()}px`,
@@ -144,6 +233,7 @@ export function NoteList(): JSX.Element {
                   key={v.key}
                   data-index={v.index}
                   ref={rowVirtualizer.measureElement}
+                  className={v.index === focusedIndex ? 'ring-1 ring-border' : ''}
                   style={{
                     position: 'absolute',
                     top: 0,
@@ -160,6 +250,11 @@ export function NoteList(): JSX.Element {
                     onDragStart={handleDragStart}
                     onDragOver={handleDragOver}
                     onDrop={handleDrop}
+                    editing={editingId === hit.id}
+                    editInitial={editingId === hit.id ? editBody : undefined}
+                    onBeginEdit={beginEdit}
+                    onCommitEdit={commitEdit}
+                    onCancelEdit={cancelEdit}
                   />
                 </div>
               );

@@ -4,10 +4,11 @@
  * CONTRACT: reads Capabilities and HIDES or annotates any control this OS or
  * session cannot honor. Never render a setting that silently does nothing.
  */
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { reregisterHotkeys } from '../api/bindings';
 import { useSettingsStore } from '../store/settings';
 import { useUiStore } from '../store/ui';
-import type { PanelMode, Theme } from '../api/types';
+import type { Hotkey, Keybindings, PanelMode, Theme } from '../api/types';
 
 const THEMES: { label: string; value: Theme }[] = [
   { label: 'System', value: 'system' },
@@ -26,12 +27,56 @@ const DONE_DISPLAYS: { label: string; value: 'dim' | 'hide' | 'archive' }[] = [
   { label: 'Archive', value: 'archive' },
 ];
 
+const SHORTCUTS: { field: keyof Keybindings; label: string }[] = [
+  { field: 'capture_selection', label: 'Capture selection' },
+  { field: 'quick_capture', label: 'Quick capture' },
+  { field: 'toggle_panel', label: 'Show / hide panel' },
+  { field: 'toggle_pinned_hud', label: 'Toggle pinned HUD' },
+];
+
+const MODIFIER_LABELS: { flag: 'ctrl' | 'shift' | 'alt' | 'meta'; label: string }[] = [
+  { flag: 'ctrl', label: 'Ctrl' },
+  { flag: 'shift', label: 'Shift' },
+  { flag: 'alt', label: 'Alt' },
+  { flag: 'meta', label: 'Super' },
+];
+
+/** The `Key`/`Digit` prefixes are layout-independent noise; strip them for reading. */
+const prettyKey = (code: string) => code.replace(/^Key/, '').replace(/^Digit/, '');
+
+const prettyHotkey = (hotkey: Hotkey) => {
+  const parts = MODIFIER_LABELS.filter((m) => hotkey[m.flag]).map((m) => m.label);
+  return [...parts, prettyKey(hotkey.code)].join('+');
+};
+
 export function SettingsPanel(): JSX.Element | null {
   const open = useUiStore((s) => s.settingsOpen);
   const closeSettings = useUiStore((s) => s.closeSettings);
   const settings = useSettingsStore((s) => s.settings);
   const capabilities = useSettingsStore((s) => s.capabilities);
   const patch = useSettingsStore((s) => s.patch);
+
+  const [recording, setRecording] = useState<keyof Keybindings | null>(null);
+  const [hints, setHints] = useState<Partial<Record<keyof Keybindings, string>>>({});
+
+  const saveBinding = async (field: keyof Keybindings, hotkey: Hotkey) => {
+    const current = useSettingsStore.getState().settings;
+    if (!current) return;
+    const next = {
+      ...current,
+      keybindings: { ...current.keybindings, [field]: hotkey },
+    };
+    await useSettingsStore.getState().save(next);
+    const failed = await reregisterHotkeys();
+    if (failed.length > 0) {
+      const names = failed.join(', ');
+      const message = `${names} is already in use by another app`;
+      useUiStore.getState().toast(message, 'error');
+      setHints((h) => ({ ...h, [field]: message }));
+      return;
+    }
+    useUiStore.getState().toast('Shortcut updated');
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -44,6 +89,37 @@ export function SettingsPanel(): JSX.Element | null {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, closeSettings]);
+
+  useEffect(() => {
+    if (!recording) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        setRecording(null);
+        return;
+      }
+      const code = e.code;
+      if (
+        code.startsWith('Shift') ||
+        code.startsWith('Control') ||
+        code.startsWith('Alt') ||
+        code.startsWith('Meta')
+      ) {
+        return;
+      }
+      const hotkey: Hotkey = { code, ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey, meta: e.metaKey };
+      if (!hotkey.ctrl && !hotkey.shift && !hotkey.alt && !hotkey.meta) {
+        setHints((h) => ({ ...h, [recording]: 'Include Ctrl, Alt or Shift.' }));
+        return;
+      }
+      setHints((h) => ({ ...h, [recording]: undefined }));
+      setRecording(null);
+      void saveBinding(recording, hotkey);
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [recording]);
 
   if (!open || !settings || !capabilities) return null;
 
@@ -191,6 +267,43 @@ export function SettingsPanel(): JSX.Element | null {
                 void patch('done_display', d.value);
               }),
             )}
+          </div>
+        </section>
+
+        <section className="border-border border-t py-4">
+          <h2 className="text-muted text-xs font-semibold uppercase tracking-wide">Shortcuts</h2>
+          <div className="mt-2">
+            {SHORTCUTS.map(({ field, label }) => {
+              const hotkey = settings.keybindings[field];
+              const isRecording = recording === field;
+              const hint = hints[field];
+              return (
+                <div key={field} className="mt-2 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="text-text text-sm">{label}</span>
+                    <div className="mt-1">
+                      <span
+                        className="bg-surface-hover text-text rounded px-2 py-0.5 text-xs"
+                        title={hotkey.code}
+                      >
+                        {prettyHotkey(hotkey)}
+                      </span>
+                    </div>
+                    {hint && <p className="text-danger mt-1 text-xs">{hint}</p>}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHints((h) => ({ ...h, [field]: undefined }));
+                      setRecording(isRecording ? null : field);
+                    }}
+                    className="bg-surface-hover text-text shrink-0 rounded px-3 py-1 text-sm"
+                  >
+                    {isRecording ? 'Press keys…' : 'Change'}
+                  </button>
+                </div>
+              );
+            })}
           </div>
         </section>
 

@@ -54,6 +54,17 @@ pub fn install(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     // let the user rebind it; the others keep working. The settings lock is
     // dropped before any registration so a stuck shortcut can never deadlock
     // against a settings read.
+    rebind_all(app.handle());
+
+    Ok(())
+}
+
+/// Unregister every global shortcut and rebind from the CURRENT settings.
+/// Returns the accelerators that could not be registered, so the UI can
+/// tell the user which specific binding is already taken.
+pub fn rebind_all(app: &tauri::AppHandle) -> Vec<String> {
+    let _ = app.global_shortcut().unregister_all();
+
     let keybindings = app
         .state::<crate::state::AppState>()
         .settings
@@ -61,32 +72,44 @@ pub fn install(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_else(|e| e.into_inner())
         .keybindings
         .clone();
-    register_hotkey(
+
+    let mut failed = Vec::new();
+    failed.extend(register_hotkey(
         app,
         "capture_selection",
         &keybindings.capture_selection,
         on_capture_shortcut,
-    );
-    register_hotkey(
+    ));
+    failed.extend(register_hotkey(
         app,
         "quick_capture",
         &keybindings.quick_capture,
         on_quick_capture_shortcut,
-    );
-    register_hotkey(app, "toggle_panel", &keybindings.toggle_panel, toggle_panel);
-    register_hotkey(
+    ));
+    failed.extend(register_hotkey(
+        app,
+        "toggle_panel",
+        &keybindings.toggle_panel,
+        toggle_panel,
+    ));
+    failed.extend(register_hotkey(
         app,
         "toggle_pinned_hud",
         &keybindings.toggle_pinned_hud,
         toggle_hud,
-    );
-
-    Ok(())
+    ));
+    failed
 }
 
 /// Register one hotkey, warning and continuing on parse or registration
 /// failure so a single bad binding can never break the others or startup.
-fn register_hotkey<F>(app: &tauri::App, name: &'static str, hotkey: &Hotkey, handler: F)
+/// Returns the accelerator string when that binding could not be registered.
+fn register_hotkey<F>(
+    app: &tauri::AppHandle,
+    name: &'static str,
+    hotkey: &Hotkey,
+    handler: F,
+) -> Vec<String>
 where
     F: Fn(&tauri::AppHandle) + Send + Sync + 'static,
 {
@@ -95,7 +118,7 @@ where
         Ok(sc) => sc,
         Err(e) => {
             eprintln!("tray: could not parse {name} hotkey '{accelerator}': {e:?}");
-            return;
+            return vec![accelerator];
         }
     };
     if let Err(e) = app
@@ -111,7 +134,9 @@ where
             "tray: could not register {name} hotkey '{accelerator}' \
              (in use by another app?); rebind it in Settings: {e:?}"
         );
+        return vec![accelerator];
     }
+    Vec::new()
 }
 
 /// Silent capture: grab the selection, create the note, emit — then return.

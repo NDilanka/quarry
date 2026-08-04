@@ -36,6 +36,11 @@ pub fn save_settings(_state: State<AppState>, _settings: Settings) -> R<()> {
 }
 
 #[tauri::command]
+pub fn reregister_hotkeys(app: tauri::AppHandle) -> Result<Vec<String>, String> {
+    Ok(crate::tray::rebind_all(&app))
+}
+
+#[tauri::command]
 pub fn get_capabilities() -> R<Capabilities> {
     Ok(crate::platform::current().capabilities())
 }
