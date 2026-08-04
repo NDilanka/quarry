@@ -7,18 +7,18 @@ use super::{ForegroundApp, ForegroundHandle, PlatformOps, PlatformResult};
 use quarry_core::types::{Capabilities, PanelMode};
 
 use windows::core::{BOOL, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, COLORREF, HANDLE, HWND};
+use windows::Win32::Foundation::{CloseHandle, COLORREF, HANDLE, HWND, POINT, RECT};
 use windows::Win32::System::Threading::{
     AttachThreadInput, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
     PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetForegroundWindow, GetWindowLongPtrW, GetWindowTextW, GetWindowThreadProcessId,
-    IsWindowVisible, SetForegroundWindow, SetLayeredWindowAttributes, SetWindowLongPtrW,
-    SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_NOTOPMOST, HWND_TOPMOST, LWA_ALPHA,
-    SET_WINDOW_POS_FLAGS, SHOW_WINDOW_CMD, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SW_HIDE, SW_SHOWNOACTIVATE,
+    GetClientRect, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, GetWindowTextW,
+    GetWindowThreadProcessId, IsWindowVisible, SetForegroundWindow, SetLayeredWindowAttributes,
+    SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_NOTOPMOST, HWND_TOPMOST,
+    LWA_ALPHA, SET_WINDOW_POS_FLAGS, SHOW_WINDOW_CMD, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_SHOWNOACTIVATE,
 };
 
 const WS_EX_NOACTIVATE: isize = 0x0800_0000;
@@ -29,6 +29,12 @@ const WS_EX_LAYERED: isize = 0x0008_0000;
 // macOS systemBlue, the value measured in the reference screenshots — used
 // when the OS accent cannot be read.
 const FALLBACK_ACCENT: &str = "#007AFF";
+
+// Raw Win32 FFI bindings for functions not exported by the windows crate in version 0.61.
+extern "system" {
+    /// Converts the client-area coordinates to screen coordinates.
+    fn ClientToScreen(hwnd: HWND, lpPoint: *mut POINT) -> BOOL;
+}
 
 pub struct WindowsPlatform;
 
@@ -238,12 +244,10 @@ impl PlatformOps for WindowsPlatform {
     }
 
     fn set_rounded_region(&self, window: &tauri::WebviewWindow, radius: f64) -> PlatformResult<()> {
-        use windows::Win32::Foundation::RECT;
         use windows::Win32::Graphics::Gdi::CreateRoundRectRgn;
         use windows::Win32::Graphics::Dwm::{
             DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE,
         };
-        use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
         use windows::Win32::Graphics::Gdi::SetWindowRgn;
 
         let hwnd = window.hwnd().map_err(|e| e.to_string())?;
@@ -251,14 +255,32 @@ impl PlatformOps for WindowsPlatform {
         let scale = window.scale_factor().unwrap_or(1.0);
         let r = (radius * scale).round() as i32;
 
-        let mut rect = RECT::default();
-        // SAFETY: `rect` is a stack local of the size the API expects.
-        unsafe { GetClientRect(hwnd, &mut rect).map_err(|e| e.to_string())? };
-        let w = rect.right - rect.left;
-        let h = rect.bottom - rect.top;
-        if w <= 0 || h <= 0 {
+        // SetWindowRgn works in WINDOW coordinates, which include the non-client
+        // area. With shadow:true this window has real NC insets (measured 376x649
+        // window vs 360x640 client, client origin at 8,1), so a region built from
+        // the client size alone clips the right and bottom edges and mangles the
+        // corners. Round the client area where it actually sits inside the window.
+        let mut client = RECT::default();
+        // SAFETY: `client` is a stack local of the size the API expects.
+        unsafe { GetClientRect(hwnd, &mut client).map_err(|e| e.to_string())? };
+        let cw = client.right - client.left;
+        let ch = client.bottom - client.top;
+        if cw <= 0 || ch <= 0 {
             return Ok(());
         }
+
+        let mut win = RECT::default();
+        // SAFETY: same.
+        unsafe { GetWindowRect(hwnd, &mut win).map_err(|e| e.to_string())? };
+
+        let mut origin = POINT { x: 0, y: 0 };
+        // SAFETY: `origin` is a stack local; ClientToScreen converts from client
+        // coordinates to screen coordinates.
+        unsafe {
+            let _ = ClientToScreen(hwnd, &mut origin);
+        }
+        let ox = origin.x - win.left;
+        let oy = origin.y - win.top;
 
         // Tell DWM not to round it as well. Windows' own rounding is a fixed 8px
         // and would fight the 32px region, leaving a visible double curve.
@@ -275,10 +297,9 @@ impl PlatformOps for WindowsPlatform {
 
         // CreateRoundRectRgn's right/bottom are exclusive, hence the +1. The
         // ellipse arguments are full axes, so a radius of r needs 2*r.
-        // SAFETY: the region handle is handed to SetWindowRgn, which takes
-        // ownership of it; it must not be freed here.
+        // SAFETY: SetWindowRgn takes ownership of the region; do not free it here.
         unsafe {
-            let rgn = CreateRoundRectRgn(0, 0, w + 1, h + 1, 2 * r, 2 * r);
+            let rgn = CreateRoundRectRgn(ox, oy, ox + cw + 1, oy + ch + 1, 2 * r, 2 * r);
             SetWindowRgn(hwnd, Some(rgn), true);
         }
         Ok(())
@@ -409,5 +430,21 @@ mod tests {
     #[test]
     fn rounded_region_radius_scales() {
         assert_eq!((32.0_f64 * 1.5).round() as i32, 48);
+    }
+
+    #[test]
+    fn client_offset_math() {
+        // For a window at left=1413, top=178 with client origin at screen (1421, 179),
+        // the offset should be (8, 1) — i.e. plain arithmetic.
+        let win_left = 1413;
+        let win_top = 178;
+        let origin_x = 1421;
+        let origin_y = 179;
+
+        let ox = origin_x - win_left;
+        let oy = origin_y - win_top;
+
+        assert_eq!(ox, 8, "ox should be 8");
+        assert_eq!(oy, 1, "oy should be 1");
     }
 }
