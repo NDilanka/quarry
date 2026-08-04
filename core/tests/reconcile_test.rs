@@ -301,7 +301,11 @@ fn report_elapsed_and_scanned_populated() {
     let report = full_scan(&vault, &mut index).unwrap();
     assert_eq!(report.scanned, 3);
     assert_eq!(report.inserted, 3);
-    assert!(report.elapsed_ms > 0);
+    // Not `> 0`: scanning three notes takes under a millisecond on Linux and
+    // macOS, so a positive-duration assertion fails whenever the code is fast.
+    // Bound it instead — this catches a hang or a runaway loop, which is the
+    // only thing worth asserting about a duration here.
+    assert!(report.elapsed_ms < 10_000, "scan took {} ms", report.elapsed_ms);
     assert_eq!(index.count().unwrap(), 3);
 }
 
