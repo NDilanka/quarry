@@ -1,6 +1,15 @@
 /**
  * One capture, rendered as a card. The list virtualizes rows, so this
  * component must stay cheap: no layout reads, no timers, no date library.
+ *
+ * Geometry from COPPER-THEME.md §3:
+ * - Card: 332 px wide, rounded-card (15 px), bg-card/75, NO border, NO shadow.
+ * - Padding: 12 px left/right (px-3), 8 px top/bottom (py-2).
+ * - Circle: Ø16, stroke 1.5 px, at x=12 y=10 from card top-left.
+ * - Circle → text gap: text left inset = 34 px from card edge
+ *   (12 px padding + 22 px pl to clear the Ø16 circle + 6 px visual gap).
+ * - Circle vertically centred on the FIRST LINE of text (text-body 13px/18px:
+ *   line centre ≈ 8 + 9 = 17 px; circle centre = 10 + 8 = 18 px, within ±1 px).
  */
 import { memo, useEffect, useRef, useState } from 'react';
 import type { DragEvent, KeyboardEvent, MouseEvent } from 'react';
@@ -117,19 +126,15 @@ export const NoteCard = memo(function NoteCard({
     void openDeeplink(hit.source.url);
   };
 
-  const rootClass = [
-    'block w-full border-l-2 bg-surface px-3 py-2.5 text-left',
-    hit.pinned ? 'border-accent' : 'border-transparent',
-    dropPos === 'before' ? 'border-t-2 border-accent' : '',
-    dropPos === 'after' ? 'border-b-2 border-accent' : '',
-    'hover:bg-surface-hover',
-    selected ? 'ring-2 ring-accent' : 'ring-0',
-    hit.done ? 'opacity-50' : '',
+  const baseStyles = [
+    'relative block w-full rounded-card bg-card/75 px-3 py-2 text-left transition-colors',
+    'hover:bg-card/85',
+    selected ? 'ring-2 ring-accent' : '',
   ].join(' ');
 
   if (editing) {
     return (
-      <div className={rootClass}>
+      <div className={baseStyles}>
         <textarea
           value={value}
           autoFocus
@@ -140,7 +145,7 @@ export const NoteCard = memo(function NoteCard({
           }}
           onKeyDown={handleEditorKeyDown}
           onBlur={commitEdit}
-          className="w-full rounded border border-accent bg-bg p-2 text-sm text-text"
+          className="w-full resize-none rounded-card bg-field text-text text-body outline-none p-2 ring-2 ring-accent/50"
         />
       </div>
     );
@@ -157,23 +162,67 @@ export const NoteCard = memo(function NoteCard({
       onDragOver={draggable ? handleDragOver : undefined}
       onDragLeave={draggable ? handleDragLeave : undefined}
       onDrop={draggable ? handleDrop : undefined}
-      className={rootClass}
+      className={baseStyles}
     >
-      <div className="flex items-start gap-2">
+      {/* Drop-position indicator — before (replacing border-t-2) */}
+      {dropPos === 'before' && (
+        <div className="absolute left-0 right-0 top-0 h-0.5 bg-accent" />
+      )}
+
+      {/* Drop-position indicator — after (replacing border-b-2) */}
+      {dropPos === 'after' && (
+        <div className="absolute left-0 right-0 bottom-0 h-0.5 bg-accent" />
+      )}
+
+      {/* Pinned indicator — accent dot replacing the old left border */}
+      {hit.pinned && (
+        <div className="absolute right-3 top-2 h-1.5 w-1.5 rounded-full bg-accent" />
+      )}
+
+      {/* Done-toggle circle: Ø16, stroke 1.5px, at x=12 y=10 from card top-left */}
+      <div
+        className={[
+          'absolute left-[12px] top-[10px] flex h-4 w-4 items-center justify-center rounded-full border-[1.5px]',
+          hit.done ? 'border-accent bg-accent' : 'border-check',
+        ].join(' ')}
+        aria-hidden="true"
+      >
+        {hit.done && (
+          <svg
+            viewBox="0 0 16 16"
+            className="h-3 w-3"
+            aria-hidden="true"
+          >
+            <path
+              d="M3 8l3.5 3.5L13 5"
+              stroke="white"
+              strokeWidth={3}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="none"
+            />
+          </svg>
+        )}
+      </div>
+
+      {/* Content area — text left inset = 34px from card edge */}
+      <div className="flex items-start pl-[22px]">
         <div className="min-w-0 flex-1">
           <p
-            className={`line-clamp-3 text-sm leading-snug text-text ${
-              hit.done ? 'line-through' : ''
-            }`}
+            className={[
+              'line-clamp-3 text-body text-text',
+              hit.done ? 'text-text/68 line-through' : '',
+            ].join(' ')}
           >
             {hit.snippet}
           </p>
+
           {hit.tags.length > 0 && (
             <div className="mt-1.5 flex flex-wrap gap-1">
               {hit.tags.map((tag) => (
                 <span
                   key={tag}
-                  className="rounded-full bg-surface-hover px-1.5 py-0.5 text-[10px] text-muted"
+                  className="rounded-full bg-panel px-1.5 py-0.5 text-keycap text-secondary"
                 >
                   {tag}
                 </span>
@@ -181,9 +230,10 @@ export const NoteCard = memo(function NoteCard({
             </div>
           )}
         </div>
+
         {hit.attachments.length > 0 && (
           <span
-            className="mt-1 shrink-0 text-muted"
+            className="mt-1 shrink-0 text-secondary"
             title={`${hit.attachments.length} attachment${hit.attachments.length === 1 ? '' : 's'}`}
           >
             <svg
@@ -201,7 +251,9 @@ export const NoteCard = memo(function NoteCard({
           </span>
         )}
       </div>
-      <div className="mt-1.5 flex items-center gap-1 text-xs text-muted">
+
+      {/* Meta row: source app, time, open-source link */}
+      <div className="mt-1.5 flex items-center gap-1 text-meta text-secondary">
         {hit.source.app && <span className="min-w-0 truncate">{hit.source.app} · </span>}
         <time dateTime={hit.created}>{relativeTime(hit.created)}</time>
         {hit.source.url ? (
@@ -210,7 +262,7 @@ export const NoteCard = memo(function NoteCard({
             aria-label="Open source"
             title={hit.source.url}
             onClick={handleOpenSource}
-            className="ml-auto shrink-0 text-muted hover:text-accent"
+            className="ml-auto shrink-0 text-secondary hover:text-accent"
           >
             <svg
               viewBox="0 0 24 24"

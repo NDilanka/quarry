@@ -42,9 +42,22 @@ export function SearchBar(): JSX.Element {
         onChange={handleChange}
         onKeyDown={handleKeyDown}
         placeholder="Search captures"
-        className="no-drag bg-surface border-border text-text placeholder:text-muted h-8 w-full rounded border px-2 pr-10 text-sm outline-none focus:border-accent"
+        className="no-drag h-[30px] w-full rounded-full border border-field bg-field pl-[34px] pr-10 text-body text-text outline-none placeholder:text-placeholder focus:outline-none"
       />
-      <span className="text-muted pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs tabular-nums">
+      {/* The 11px icon inset and 34px placeholder inset are measured values from
+          the reference app (COPPER-THEME.md §3), not arbitrary padding. */}
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        className="text-placeholder pointer-events-none absolute left-[11px] top-1/2 h-[13px] w-[13px] -translate-y-1/2"
+        aria-hidden="true"
+      >
+        <circle cx="11" cy="11" r="7" />
+        <line x1="21" y1="21" x2="16.65" y2="16.65" />
+      </svg>
+      <span className="text-secondary pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs tabular-nums">
         {hits.length}
       </span>
     </div>

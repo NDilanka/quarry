@@ -62,19 +62,20 @@ export function createComposerEditor(opts: ComposerEditorOptions): EditorView {
         EditorView.theme({
           '&': {
             fontSize: '13px',
-            color: 'var(--q-text)',
+            color: 'rgb(var(--q-text-rgb))',
             backgroundColor: 'transparent',
-            minHeight: '70px',
+            minHeight: '44px',
           },
           // CM6 draws its own focus ring; the container shows focus instead.
           '&.cm-focused': { outline: 'none' },
           '.cm-content': {
             fontFamily: 'var(--q-font-sans)',
-            padding: '10px 12px',
+            padding: '0',
             // Without a min-height an empty document is a ~20px sliver that is
             // near-impossible to click.
-            minHeight: '70px',
-            caretColor: 'var(--q-accent)',
+            minHeight: '44px',
+            caretColor: 'rgb(var(--q-accent-rgb))',
+            lineHeight: '18px',
           },
           '.cm-scroller': {
             overflow: 'auto',
@@ -85,15 +86,15 @@ export function createComposerEditor(opts: ComposerEditorOptions): EditorView {
             // Grows with the text, then scrolls rather than pushing the note
             // list off the top of a 760px panel.
             maxHeight: '180px',
-            lineHeight: '1.55',
+            lineHeight: '1.385',
           },
           '.cm-cursor, .cm-dropCursor': {
-            borderLeftColor: 'var(--q-accent)',
+            borderLeftColor: 'rgb(var(--q-accent-rgb))',
             borderLeftWidth: '2px',
           },
-          '.cm-placeholder': { color: 'var(--q-text-muted)' },
+          '.cm-placeholder': { color: 'rgb(var(--q-placeholder-rgb))' },
           '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection':
-            { backgroundColor: 'var(--q-surface-hover)' },
+            { backgroundColor: 'rgb(var(--q-text-rgb) / 0.12)' },
           '.cm-line': { padding: '0' },
         }),
       ],

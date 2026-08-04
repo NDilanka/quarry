@@ -7,47 +7,80 @@
 
   Every colour in the app comes from these tokens, switched by the `data-theme`
   attribute on <html>. Components reference the semantic Tailwind names
-  (bg-surface, text-muted, border-border) and never a raw hex value, so themes
+  (bg-card, text-text, border-rule) and never a raw hex value, so themes
   stay a one-file concern and dark mode cannot rot in a component nobody
   re-tested.
+
+  Colours are stored as space-separated RGB triplets so Tailwind's opacity
+  modifiers work: bg-card/75 → rgb(255 255 255 / 0.75). Never store hex here.
 */
+
+@font-face {
+  font-family: 'Inter';
+  src: url('/fonts/Inter-Variable.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
 
 :root,
 :root[data-theme='light'] {
-  --q-bg: #fafafa;
-  --q-surface: #ffffff;
-  --q-surface-hover: #f4f4f5;
-  --q-border: #e4e4e7;
-  --q-text: #18181b;
-  --q-text-muted: #71717a;
-  --q-accent: #b87333; /* copper */
-  --q-danger: #dc2626;
-  --q-font-sans: 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --q-font-mono: Consolas, ui-monospace, 'SF Mono', monospace;
+  --q-panel-rgb: 236 236 238;
+  --q-card-rgb: 255 255 255;
+  --q-field-rgb: 245 246 248;
+  --q-text-rgb: 10 10 10;
+  --q-text-2-rgb: 90 92 94;
+  --q-placeholder-rgb: 102 105 106;
+  --q-rule-rgb: 204 206 208;
+  /* Light mode has no visible field border. Defining it as the field colour
+     rather than leaving it undefined lets components apply `border-field`
+     unconditionally: an undefined triplet emits rgb( / 1), which is invalid
+     CSS and silently drops the whole declaration. */
+  --q-field-border-rgb: 245 246 248;
+  --q-check-rgb: 95 96 96;
+  --q-accent-rgb: 0 122 255;
+  --q-toast-bg-rgb: 242 242 242;
+  --q-toast-fg-rgb: 28 28 30;
+  --q-keycap-rgb: 228 228 230;
+  --q-danger-rgb: 220 38 38;
+  --q-font-sans: 'Inter', system-ui, sans-serif;
+  --q-font-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
 }
 
 :root[data-theme='dark'] {
-  --q-bg: #18181b;
-  --q-surface: #27272a;
-  --q-surface-hover: #3f3f46;
-  --q-border: #3f3f46;
-  --q-text: #e4e4e7;
-  --q-text-muted: #a1a1aa;
-  --q-accent: #d08b4f;
-  --q-danger: #f87171;
+  --q-panel-rgb: 31 31 31;
+  --q-card-rgb: 255 255 255;
+  --q-field-rgb: 34 34 34;
+  --q-text-rgb: 232 232 232;
+  --q-text-2-rgb: 166 166 166;
+  --q-placeholder-rgb: 176 176 176;
+  --q-rule-rgb: 63 63 63;
+  --q-field-border-rgb: 63 63 63;
+  --q-check-rgb: 132 132 132;
+  --q-accent-rgb: 0 122 255;
+  --q-toast-bg-rgb: 48 48 48;
+  --q-toast-fg-rgb: 232 232 232;
+  --q-keycap-rgb: 60 60 60;
+  --q-danger-rgb: 248 113 113;
 }
 
 /* Theme::System resolves here until the app stamps an explicit data-theme. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --q-bg: #18181b;
-    --q-surface: #27272a;
-    --q-surface-hover: #3f3f46;
-    --q-border: #3f3f46;
-    --q-text: #e4e4e7;
-    --q-text-muted: #a1a1aa;
-    --q-accent: #d08b4f;
-    --q-danger: #f87171;
+    --q-panel-rgb: 31 31 31;
+    --q-card-rgb: 255 255 255;
+    --q-field-rgb: 34 34 34;
+    --q-text-rgb: 232 232 232;
+    --q-text-2-rgb: 166 166 166;
+    --q-placeholder-rgb: 176 176 176;
+    --q-rule-rgb: 63 63 63;
+    --q-field-border-rgb: 63 63 63;
+    --q-check-rgb: 132 132 132;
+    --q-accent-rgb: 0 122 255;
+    --q-toast-bg-rgb: 48 48 48;
+    --q-toast-fg-rgb: 232 232 232;
+    --q-keycap-rgb: 60 60 60;
+    --q-danger-rgb: 248 113 113;
   }
 }
 
@@ -56,13 +89,16 @@ body,
 #root {
   height: 100%;
   margin: 0;
+  background: transparent; /* required for the rounded transparent window */
 }
 
 body {
-  background: var(--q-bg);
-  color: var(--q-text);
+  color: rgb(var(--q-text-rgb));
   font-family: var(--q-font-sans);
-  font-size: 14px;
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: -0.006em;
+  -webkit-font-smoothing: antialiased;
   overflow: hidden; /* the panel never scrolls as a whole; lists scroll */
 }
 
@@ -79,7 +115,9 @@ body {
   width: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--q-border);
+  background: rgb(var(--q-text-rgb) / 0.18);
+  border: 2px solid transparent;
+  background-clip: padding-box;
   border-radius: 5px;
 }
 ::-webkit-scrollbar-track {

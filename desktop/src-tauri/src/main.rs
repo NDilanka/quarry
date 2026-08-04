@@ -48,6 +48,7 @@ fn main() {
             commands::get_settings,
             commands::save_settings,
             commands::get_capabilities,
+            commands::get_accent_color,
             commands::choose_vault,
             commands::rebuild_index,
             commands::search_notes,

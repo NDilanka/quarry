@@ -26,6 +26,10 @@ const WS_EX_TOOLWINDOW: isize = 0x0000_0080;
 const WS_EX_APPWINDOW: isize = 0x0004_0000;
 const WS_EX_LAYERED: isize = 0x0008_0000;
 
+// macOS systemBlue, the value measured in the reference screenshots — used
+// when the OS accent cannot be read.
+const FALLBACK_ACCENT: &str = "#007AFF";
+
 pub struct WindowsPlatform;
 
 impl WindowsPlatform {
@@ -207,6 +211,40 @@ impl PlatformOps for WindowsPlatform {
             .map_err(|e| e.to_string())
     }
 
+    fn accent_color(&self) -> String {
+        use windows::core::w;
+        use windows::Win32::Foundation::ERROR_SUCCESS;
+        use windows::Win32::System::Registry::{
+            RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD,
+        };
+
+        let mut value: u32 = 0;
+        let mut size: u32 = std::mem::size_of::<u32>() as u32;
+        // SAFETY: `value` and `size` are stack locals of exactly the sizes the API
+        // is told to expect, and the key/value names are static wide literals.
+        let rc = unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                w!(r"Software\Microsoft\Windows\DWM"),
+                w!("AccentColor"),
+                RRF_RT_REG_DWORD,
+                None,
+                Some(&mut value as *mut u32 as *mut core::ffi::c_void),
+                Some(&mut size),
+            )
+        };
+        if rc != ERROR_SUCCESS {
+            return FALLBACK_ACCENT.to_string();
+        }
+        // DWM stores this as 0xAABBGGRR — byte-reversed from the usual #RRGGBB.
+        // Reading it as 0xAARRGGBB yields a plausible but wrong colour, which is
+        // the kind of bug that survives review because the result still looks fine.
+        let r = (value & 0xFF) as u8;
+        let g = ((value >> 8) & 0xFF) as u8;
+        let b = ((value >> 16) & 0xFF) as u8;
+        format!("#{r:02X}{g:02X}{b:02X}")
+    }
+
     fn capabilities(&self) -> Capabilities {
         Capabilities {
             global_hotkey: true,
@@ -219,5 +257,18 @@ impl PlatformOps for WindowsPlatform {
             clipboard_images: true,
             notes: Vec::new(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accent_color_is_hex() {
+        let s = WindowsPlatform.accent_color();
+        assert_eq!(s.len(), 7);
+        assert!(s.starts_with('#'));
+        assert!(s[1..].chars().all(|c| c.is_ascii_hexdigit()));
     }
 }

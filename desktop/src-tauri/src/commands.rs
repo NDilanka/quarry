@@ -70,6 +70,11 @@ pub fn get_capabilities() -> R<Capabilities> {
 }
 
 #[tauri::command]
+pub fn get_accent_color() -> String {
+    crate::platform::current().accent_color()
+}
+
+#[tauri::command]
 pub fn choose_vault(_state: State<AppState>, _path: String) -> R<ReconcileReport> {
     _state.open_vault(std::path::Path::new(&_path))
 }

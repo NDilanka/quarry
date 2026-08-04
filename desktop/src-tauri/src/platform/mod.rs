@@ -67,6 +67,13 @@ pub trait PlatformOps: Send + Sync {
     /// Per-window opacity for pinned-HUD mode. Requires `WS_EX_LAYERED`.
     fn set_opacity(&self, window: &tauri::WebviewWindow, opacity: f32) -> PlatformResult<()>;
 
+    /// The user's OS accent colour as `#RRGGBB`. Falls back to `#007AFF`.
+    ///
+    /// The reference app follows the OS accent (see COPPER-THEME.md §6), and
+    /// Quarry does the same — it drives the selection ring, the checked
+    /// circle, the composer focus ring and the text caret.
+    fn accent_color(&self) -> String;
+
     /// What this OS and session honestly support. The UI reads this and hides
     /// or annotates controls it cannot honor.
     fn capabilities(&self) -> Capabilities;

@@ -39,6 +39,15 @@ export const saveSettings = (settings: Settings) =>
 
 export const getCapabilities = () => invoke<Capabilities>('get_capabilities');
 
+/**
+ * The user's OS accent colour as `#RRGGBB`.
+ *
+ * Copper takes its selection ring, checked circle, focus ring and caret from
+ * the system accent — which is why its light screenshots are blue and its dark
+ * one is purple. Quarry does the same. Falls back to `#007AFF`.
+ */
+export const getAccentColor = () => invoke<string>('get_accent_color');
+
 /** Point the app at a vault directory. Runs a full reconcile and returns it. */
 export const chooseVault = (path: string) =>
   invoke<ReconcileReport>('choose_vault', { path });

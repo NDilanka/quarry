@@ -90,29 +90,37 @@ export function Composer(): JSX.Element {
     // Clicking anywhere in the composer focuses the editor. Without this the
     // only hit target is the text itself, and an empty document is a thin
     // strip — the user has to hunt for a caret that is not there yet.
-    <div
-      className="bg-surface cursor-text px-3 pb-2 pt-2.5"
-      onMouseDown={(e) => {
-        // Only when the click did not land on the editor already, so a click
-        // that positions the caret is not overridden and sent to the end.
-        if (!(e.target as HTMLElement).closest('.cm-editor')) {
-          e.preventDefault();
-          viewRef.current?.focus();
-        }
-      }}
-    >
+    <div className="cursor-text px-3">
       {/*
         The box, not the text, is what tells a first-time user "type here". The
         host div carries the field affordance itself — its own background one
-        step off the surrounding `bg-surface`, a real border, and a min-height —
+        step off the surrounding panel, a real border, and a min-height —
         because a transparent, borderless editor sitting on the panel is
         invisible no matter how tall it is.
       */}
       <div
         ref={hostRef}
-        className="bg-bg border-border focus-within:border-accent min-h-[72px] w-full rounded-md border transition-colors"
-      />
-      <div className="text-muted mt-1.5 flex items-center justify-between text-xs">
+        className="relative bg-field border-field focus-within:ring-2 focus-within:ring-accent/50 min-h-[64px] w-full rounded-composer border"
+        style={{
+          paddingLeft: '34px',
+          paddingRight: '12px',
+          paddingTop: '12px',
+          paddingBottom: '8px',
+        }}
+      >
+        {/* Leading circle: 16px diameter, 1.5px stroke, positioned at x=12 y=10 */}
+        <div
+          className="absolute border border-check rounded-full"
+          style={{
+            left: '12px',
+            top: '10px',
+            width: '16px',
+            height: '16px',
+            borderWidth: '1.5px',
+          }}
+        />
+      </div>
+      <div className="text-meta text-secondary mt-1.5 flex items-center justify-between text-xs">
         <span>{modifier}+Enter to save</span>
         <span className="opacity-70">Esc to clear</span>
       </div>
