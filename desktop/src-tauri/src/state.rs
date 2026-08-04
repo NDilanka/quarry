@@ -91,23 +91,77 @@ pub fn init_panel(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         ))
     })?;
     let state = app.state::<AppState>();
-    let settings = state.settings.lock().unwrap_or_else(|e| e.into_inner());
+    let (panel_mode, hide_from_taskbar, panel_opacity) = {
+        let settings = state.settings.lock().unwrap_or_else(|e| e.into_inner());
+        (
+            settings.panel_mode,
+            settings.hide_from_taskbar,
+            settings.panel_opacity,
+        )
+    };
     let platform = crate::platform::current();
 
     // Honour the persisted panel mode (Normal vs PinnedHud).
-    if let Err(e) = platform.set_panel_mode(&window, settings.panel_mode) {
+    if let Err(e) = platform.set_panel_mode(&window, panel_mode) {
         eprintln!("startup: could not apply panel mode: {e}");
     }
     // F24: optionally hide from the taskbar and Alt-Tab.
-    if let Err(e) = platform.set_skip_taskbar(&window, settings.hide_from_taskbar) {
+    if let Err(e) = platform.set_skip_taskbar(&window, hide_from_taskbar) {
         eprintln!("startup: could not apply hide_from_taskbar: {e}");
     }
     // Pinned-HUD opacity.
-    if let Err(e) = platform.set_opacity(&window, settings.panel_opacity) {
+    if let Err(e) = platform.set_opacity(&window, panel_opacity) {
         eprintln!("startup: could not apply opacity: {e}");
     }
 
     // Deliberately left HIDDEN and untouched here: tauri.conf.json creates it
     // `visible: false`, and the hotkey path later just show()s and focuses it.
+
+    // Reopen the vault the user chose last time, if any. A failure here is not
+    // fatal, so this never blocks startup.
+    reopen_last_vault(&app.handle().clone());
+
     Ok(())
+}
+
+/// Reopen the vault the user chose last time, if any.
+///
+/// Called from `init_panel` at startup. A failure here is NOT fatal: the
+/// folder may be on a disconnected drive or inside a cloud folder that has
+/// not synced yet, and the app must still start so the user can pick a
+/// different one.
+pub fn reopen_last_vault(app: &tauri::AppHandle) {
+    let state = app.state::<AppState>();
+    let path = {
+        let settings = state.settings.lock().unwrap_or_else(|e| e.into_inner());
+        settings.vault_path.clone()
+    };
+    let Some(path) = path else {
+        return;
+    };
+    if !path.exists() {
+        eprintln!(
+            "startup: last vault path no longer exists on disk: {}",
+            path.display()
+        );
+        return;
+    }
+    match state.open_vault(&path) {
+        Ok(report) => {
+            eprintln!(
+                "startup: reopened vault at {} (scanned {}, inserted {}, updated {}, removed {})",
+                path.display(),
+                report.scanned,
+                report.inserted,
+                report.updated,
+                report.removed,
+            );
+        }
+        Err(e) => {
+            eprintln!(
+                "startup: failed to reopen last vault at {}: {e}",
+                path.display()
+            );
+        }
+    }
 }

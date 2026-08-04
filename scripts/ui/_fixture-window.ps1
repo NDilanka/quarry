@@ -25,6 +25,11 @@ param(
   [switch]$TopMost,
   [switch]$ToolWindow,
   [switch]$NoActivate,
+  # Show a textbox pre-filled with this text, fully selected, so the capture
+  # pipeline has a real selection to copy. Quarry captures the SELECTION rather
+  # than clipboard history, so testing it needs a window that actually owns one
+  # — and it must be a window WE created, never one of the user's.
+  [string]$SelectedText,
   [int]$Seconds = 30
 )
 
@@ -74,6 +79,22 @@ $label.Font = New-Object System.Drawing.Font('Consolas', 11)
 $label.TextAlign = 'MiddleCenter'
 $label.Text = "Quarry UI harness fixture`n`ntopmost=$([bool]$TopMost)`ntoolwindow=$([bool]$ToolWindow)`nnoactivate=$([bool]$NoActivate)"
 $f.Controls.Add($label)
+
+if ($SelectedText) {
+  $label.Dock = 'Top'
+  $label.Height = 90
+  $box = New-Object System.Windows.Forms.TextBox
+  $box.Multiline = $true
+  $box.Dock = 'Fill'
+  $box.Text = $SelectedText
+  $box.Font = New-Object System.Drawing.Font('Consolas', 11)
+  $box.BackColor = [System.Drawing.Color]::FromArgb(39, 39, 42)
+  $box.ForeColor = [System.Drawing.Color]::FromArgb(228, 228, 231)
+  $f.Controls.Add($box)
+  $box.BringToFront()
+  # Select everything once the window is up, so a synthesized Ctrl+C copies it.
+  $f.Add_Shown({ $box.Focus(); $box.SelectAll() })
+}
 
 # Self-destruct, so an aborted scenario never leaves this on screen.
 $timer = New-Object System.Windows.Forms.Timer

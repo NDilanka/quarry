@@ -5,6 +5,7 @@
  * literal characters. With CM6's text document model that is free.
  */
 import { useEffect, useRef } from 'react';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { EditorView } from '@codemirror/view';
 import { createComposerEditor } from '../editor/codemirror';
 import { useNotesStore } from '../store/notes';
@@ -33,6 +34,27 @@ export function Composer(): JSX.Element {
     });
     viewRef.current = view;
     return () => view.destroy();
+  }, []);
+
+  useEffect(() => {
+    viewRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    void getCurrentWindow()
+      .onFocusChanged(({ payload: focused }) => {
+        if (focused) viewRef.current?.focus();
+      })
+      .then((un) => {
+        if (disposed) un();
+        else unlisten = un;
+      });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
   }, []);
 
   const modifier = navigator.platform.toLowerCase().includes('mac') ? 'Cmd' : 'Ctrl';

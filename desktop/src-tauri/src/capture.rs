@@ -10,7 +10,8 @@ use std::time::Duration;
 
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    keybd_event, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_CONTROL,
+    keybd_event, GetAsyncKeyState, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_CONTROL, VK_LWIN,
+    VK_MENU, VK_RWIN, VK_SHIFT,
 };
 
 use crate::platform::PlatformOps;
@@ -18,7 +19,7 @@ use quarry_core::types::Provenance;
 
 /// How long to wait for the target app to service the synthesized copy before
 /// giving up. Too short loses captures in slow apps; too long is felt as lag.
-pub const COPY_SETTLE_MS: u64 = 120;
+pub const COPY_SETTLE_MS: u64 = 150;
 
 /// Grab the current selection plus provenance.
 ///
@@ -39,6 +40,8 @@ pub fn capture_selection(
 
     // The user's clipboard is theirs. Save it so we can give it back verbatim.
     let saved = cb.read_text().ok();
+
+    wait_for_modifiers_released(400);
 
     // Synthesize Ctrl+C. This is sound because we are not forcing output into
     // an unexpected consumer: the foreground app is what the user has focused,
@@ -76,6 +79,41 @@ pub fn capture_selection(
     }
 
     result
+}
+
+/// Wait for the user to let go of the hotkey's modifiers.
+///
+/// Global shortcuts fire on key PRESS, so the user is still holding Shift
+/// (and possibly Alt or Win) when we synthesize Ctrl+C a moment later. The
+/// target app would then see Ctrl+Shift+C, which is not copy, and the
+/// capture silently returns nothing.
+fn wait_for_modifiers_released(timeout_ms: u64) {
+    // Soundness: this only reads global key state and writes synthesized
+    // key events back to the OS input queue, the same mechanism the Ctrl+C
+    // below uses; it touches no other process's memory. The KEYUP synthesis
+    // is idempotent and defensive.
+    unsafe {
+        // Poll until Shift, Alt, and Win are all up. Deliberately do NOT wait
+        // on Control: the user holding Ctrl is harmless, since Ctrl is part of
+        // the chord we are about to send.
+        let deadline = std::time::Instant::now() + Duration::from_millis(timeout_ms);
+        loop {
+            let any_down = [VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN]
+                .iter()
+                .any(|vk| (GetAsyncKeyState(vk.0 as i32) as u16 & 0x8000) != 0);
+            if !any_down || std::time::Instant::now() >= deadline {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+
+        // Defensively release any modifier that may be stuck (e.g. after a
+        // timeout); a stray Shift would otherwise corrupt the copy. Releasing
+        // a key that is already up is harmless.
+        for vk in [VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN] {
+            keybd_event(vk.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+        }
+    }
 }
 
 /// Provenance for a text typed directly into the composer: the app that was in

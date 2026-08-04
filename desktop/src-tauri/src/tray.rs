@@ -8,7 +8,7 @@ use quarry_core::types::{Hotkey, NoteKind, PanelMode};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{Emitter, Manager};
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 /// Where the user was before we showed the panel, so hide can hand focus back.
 static PREV: std::sync::OnceLock<std::sync::Mutex<Option<crate::platform::ForegroundHandle>>> =
@@ -49,56 +49,106 @@ pub fn install(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         })
         .build(app)?;
 
-    // Register the capture hotkey from settings. A conflict with another
-    // process must never prevent startup — warn and let the user rebind.
-    let hotkey = app
+    // Register all four hotkeys from settings. A conflict with another
+    // process must never prevent startup — warn for the one that failed and
+    // let the user rebind it; the others keep working. The settings lock is
+    // dropped before any registration so a stuck shortcut can never deadlock
+    // against a settings read.
+    let keybindings = app
         .state::<crate::state::AppState>()
         .settings
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .keybindings
-        .capture_selection
         .clone();
-    let accelerator = accelerator_string(&hotkey);
-    let sc: Shortcut = accelerator.parse().map_err(|e| format!("{e:?}"))?;
-    match app
-        .global_shortcut()
-        .on_shortcut(sc, |app, _shortcut, _event| {
-            match crate::capture::capture_selection(app, crate::platform::current().as_ref()) {
-                Ok((text, source)) => {
-                    let state = app.state::<crate::state::AppState>();
-                    let section = state
-                        .settings
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .active_section
-                        .clone();
-                    match state.with_vault(|v, i| {
-                        quarry_core::ops::create(v, i, &text, &section, NoteKind::Note, source)
-                            .map_err(|e| e.to_string())
-                    }) {
-                        Ok(note) => {
-                            if let Err(e) = app.emit("note-captured", note) {
-                                eprintln!("tray: failed to emit note-captured: {e}");
-                            }
-                        }
-                        Err(e) => eprintln!("tray: failed to create note from capture: {e}"),
-                    }
-                }
-                Err(e) => eprintln!("tray: hotkey capture failed: {e}"),
-            }
-            if let Err(e) = show_panel(app) {
-                eprintln!("tray: hotkey show_panel failed: {e}");
-            }
-        }) {
-        Ok(()) => {}
-        Err(e) => eprintln!(
-            "tray: could not register capture hotkey '{accelerator}' \
-             (in use by another app?); rebind it in Settings: {e:?}"
-        ),
-    }
+    register_hotkey(
+        app,
+        "capture_selection",
+        &keybindings.capture_selection,
+        on_capture_shortcut,
+    );
+    register_hotkey(
+        app,
+        "quick_capture",
+        &keybindings.quick_capture,
+        on_quick_capture_shortcut,
+    );
+    register_hotkey(app, "toggle_panel", &keybindings.toggle_panel, toggle_panel);
+    register_hotkey(
+        app,
+        "toggle_pinned_hud",
+        &keybindings.toggle_pinned_hud,
+        toggle_hud,
+    );
 
     Ok(())
+}
+
+/// Register one hotkey, warning and continuing on parse or registration
+/// failure so a single bad binding can never break the others or startup.
+fn register_hotkey<F>(app: &tauri::App, name: &'static str, hotkey: &Hotkey, handler: F)
+where
+    F: Fn(&tauri::AppHandle) + Send + Sync + 'static,
+{
+    let accelerator = accelerator_string(hotkey);
+    let sc: Shortcut = match accelerator.parse() {
+        Ok(sc) => sc,
+        Err(e) => {
+            eprintln!("tray: could not parse {name} hotkey '{accelerator}': {e:?}");
+            return;
+        }
+    };
+    if let Err(e) = app
+        .global_shortcut()
+        .on_shortcut(sc, move |app, _shortcut, event| {
+            if event.state() != ShortcutState::Pressed {
+                return;
+            }
+            handler(app)
+        })
+    {
+        eprintln!(
+            "tray: could not register {name} hotkey '{accelerator}' \
+             (in use by another app?); rebind it in Settings: {e:?}"
+        );
+    }
+}
+
+/// Silent capture: grab the selection, create the note, emit — then return.
+/// No panel, no focus change; capturing must not interrupt the user.
+fn on_capture_shortcut(app: &tauri::AppHandle) {
+    match crate::capture::capture_selection(app, crate::platform::current().as_ref()) {
+        Ok((text, source)) => {
+            let state = app.state::<crate::state::AppState>();
+            let section = state
+                .settings
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .active_section
+                .clone();
+            match state.with_vault(|v, i| {
+                quarry_core::ops::create(v, i, &text, &section, NoteKind::Note, source)
+                    .map_err(|e| e.to_string())
+            }) {
+                Ok(note) => {
+                    if let Err(e) = app.emit("note-captured", note) {
+                        eprintln!("tray: failed to emit note-captured: {e}");
+                    }
+                }
+                Err(e) => eprintln!("tray: failed to create note from capture: {e}"),
+            }
+        }
+        Err(e) => eprintln!("tray: hotkey capture failed: {e}"),
+    }
+}
+
+/// Open the panel for a fresh capture: always show + focus, never hide, and
+/// tell the frontend to clear the composer.
+fn on_quick_capture_shortcut(app: &tauri::AppHandle) {
+    if let Err(e) = show_panel(app) {
+        eprintln!("tray: hotkey quick_capture show_panel failed: {e}");
+    }
+    emit_action(app, "quick_capture");
 }
 
 /// Show the panel, remembering the previous foreground window first so it can

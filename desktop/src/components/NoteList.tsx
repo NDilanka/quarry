@@ -5,9 +5,12 @@
  * the viewport plus overscan are mounted, so row rendering cost is bounded and
  * never proportional to the result set size.
  */
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { open } from '@tauri-apps/plugin-dialog';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { chooseVault } from '../api/bindings';
 import { useNotesStore } from '../store/notes';
+import { useUiStore } from '../store/ui';
 import { NoteCard } from './NoteCard';
 
 export function NoteList(): JSX.Element {
@@ -17,6 +20,7 @@ export function NoteList(): JSX.Element {
   const error = useNotesStore((s) => s.error);
   const selectOnly = useNotesStore((s) => s.selectOnly);
   const toggleSelected = useNotesStore((s) => s.toggleSelected);
+  const [choosing, setChoosing] = useState(false);
 
   const parentRef = useRef<HTMLDivElement>(null);
   const rowVirtualizer = useVirtualizer({
@@ -34,6 +38,27 @@ export function NoteList(): JSX.Element {
     [toggleSelected, selectOnly],
   );
 
+  const noVault = error != null && error.toLowerCase().includes('no vault');
+
+  const handleChooseVault = useCallback(async () => {
+    if (choosing) return;
+    setChoosing(true);
+    try {
+      const dir = await open({
+        directory: true,
+        multiple: false,
+        title: 'Choose a folder for your notes',
+      });
+      if (dir === null) return;
+      await chooseVault(dir);
+      await useNotesStore.getState().refresh();
+    } catch (e) {
+      useUiStore.getState().toast(String(e), 'error');
+    } finally {
+      setChoosing(false);
+    }
+  }, [choosing]);
+
   return (
     <div className="flex h-full flex-col">
       {error && (
@@ -42,12 +67,28 @@ export function NoteList(): JSX.Element {
         </div>
       )}
       {hits.length === 0 && !loading ? (
-        <div className="flex h-full flex-col items-center justify-center gap-1 px-3 text-center">
-          <p className="text-sm text-muted">Nothing captured yet</p>
-          <p className="text-xs text-muted">
-            Press your capture hotkey anywhere to save a selection.
-          </p>
-        </div>
+        noVault ? (
+          <div className="flex h-full flex-col items-center justify-center gap-3 px-3 text-center">
+            <p className="text-sm text-muted">
+              No vault is open. Choose a folder to store your notes.
+            </p>
+            <button
+              type="button"
+              className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-bg disabled:opacity-60"
+              onClick={() => void handleChooseVault()}
+              disabled={choosing}
+            >
+              Choose folder…
+            </button>
+          </div>
+        ) : (
+          <div className="flex h-full flex-col items-center justify-center gap-1 px-3 text-center">
+            <p className="text-sm text-muted">Nothing captured yet</p>
+            <p className="text-xs text-muted">
+              Press your capture hotkey anywhere to save a selection.
+            </p>
+          </div>
+        )
       ) : (
         <div ref={parentRef} className="h-full min-h-0 overflow-auto">
           <div
