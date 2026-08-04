@@ -1,0 +1,216 @@
+/**
+ * Settings panel.
+ *
+ * CONTRACT: reads Capabilities and HIDES or annotates any control this OS or
+ * session cannot honor. Never render a setting that silently does nothing.
+ */
+import { useEffect } from 'react';
+import { useSettingsStore } from '../store/settings';
+import { useUiStore } from '../store/ui';
+import type { PanelMode, Theme } from '../api/types';
+
+const THEMES: { label: string; value: Theme }[] = [
+  { label: 'System', value: 'system' },
+  { label: 'Light', value: 'light' },
+  { label: 'Dark', value: 'dark' },
+];
+
+const PANEL_MODES: { label: string; value: PanelMode }[] = [
+  { label: 'Normal', value: 'normal' },
+  { label: 'Pinned HUD', value: 'pinned_hud' },
+];
+
+const DONE_DISPLAYS: { label: string; value: 'dim' | 'hide' | 'archive' }[] = [
+  { label: 'Dim', value: 'dim' },
+  { label: 'Hide', value: 'hide' },
+  { label: 'Archive', value: 'archive' },
+];
+
+export function SettingsPanel(): JSX.Element | null {
+  const open = useUiStore((s) => s.settingsOpen);
+  const closeSettings = useUiStore((s) => s.closeSettings);
+  const settings = useSettingsStore((s) => s.settings);
+  const capabilities = useSettingsStore((s) => s.capabilities);
+  const patch = useSettingsStore((s) => s.patch);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeSettings();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, closeSettings]);
+
+  if (!open || !settings || !capabilities) return null;
+
+  const noteFor = (keywords: string[]): string | undefined =>
+    capabilities.notes.find((n) => keywords.some((k) => n.toLowerCase().includes(k)));
+
+  const hudBlocked = !capabilities.non_activating_panel;
+  const taskbarBlocked = !capabilities.hide_from_taskbar;
+
+  const segButton = (
+    active: boolean,
+    disabled: boolean,
+    label: string,
+    onClick: () => void,
+  ) => (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className={`rounded px-3 py-1 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+        active ? 'bg-surface-hover text-text' : 'text-muted hover:bg-surface-hover'
+      }`}
+    >
+      {label}
+    </button>
+  );
+
+  return (
+    <div className="bg-bg absolute inset-0 z-40 overflow-y-auto">
+      <div className="border-border mx-auto w-full max-w-xl border-x px-4">
+        <div className="border-border flex items-center justify-between border-b py-3">
+          <h1 className="text-text text-lg font-semibold">Settings</h1>
+          <button
+            type="button"
+            onClick={closeSettings}
+            className="bg-surface-hover text-text rounded px-2 py-1 text-sm"
+          >
+            Close
+          </button>
+        </div>
+
+        {capabilities.global_hotkey === false && (
+          <div className="border-danger text-danger mt-3 rounded border px-3 py-2 text-sm">
+            <p className="font-medium">Global shortcuts are unavailable in this session.</p>
+            {capabilities.notes.map((note) => (
+              <p key={note} className="mt-1">
+                {note}
+              </p>
+            ))}
+          </div>
+        )}
+
+        <section className="py-4">
+          <h2 className="text-muted text-xs font-semibold uppercase tracking-wide">Appearance</h2>
+          <div className="mt-2">
+            <div className="flex items-center gap-2">
+              <span className="text-text w-20 text-sm">Theme</span>
+              {THEMES.map((t) =>
+                segButton(settings.theme === t.value, false, t.label, () => {
+                  void patch('theme', t.value);
+                }),
+              )}
+            </div>
+          </div>
+          <div className="mt-4">
+            <div className="flex items-center gap-3">
+              <span className="text-text w-20 text-sm">Panel opacity</span>
+              <input
+                type="range"
+                min={0.3}
+                max={1}
+                step={0.05}
+                value={settings.panel_opacity}
+                onChange={(e) => void patch('panel_opacity', Number(e.target.value))}
+                className="accent-accent flex-1"
+              />
+              <span className="text-muted w-12 text-right text-sm">
+                {Math.round(settings.panel_opacity * 100)}%
+              </span>
+            </div>
+          </div>
+        </section>
+
+        <section className="border-border border-t py-4">
+          <h2 className="text-muted text-xs font-semibold uppercase tracking-wide">Window</h2>
+          <div className="mt-2">
+            <div className="flex items-center gap-2">
+              <span className="text-text w-20 text-sm">Panel mode</span>
+              {PANEL_MODES.map((m) =>
+                segButton(settings.panel_mode === m.value, hudBlocked && m.value === 'pinned_hud', m.label, () => {
+                  void patch('panel_mode', m.value);
+                }),
+              )}
+            </div>
+            {hudBlocked && (
+              <p className="text-muted mt-1 pl-[88px] text-xs">
+                {noteFor(['hud', 'activat', 'always']) ?? 'Not supported on this system.'}
+              </p>
+            )}
+          </div>
+          <label className="mt-4 flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={settings.hide_from_taskbar}
+              disabled={taskbarBlocked}
+              onChange={(e) => void patch('hide_from_taskbar', e.target.checked)}
+              className="accent-accent disabled:opacity-50"
+            />
+            <span className="text-text text-sm">Hide from taskbar and Alt-Tab</span>
+          </label>
+          {taskbarBlocked && (
+            <p className="text-muted mt-1 pl-6 text-xs">
+              {noteFor(['taskbar', 'alt-tab', 'alt tab']) ?? 'Not supported on this system.'}
+            </p>
+          )}
+          <label className="mt-2 flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={settings.start_at_login}
+              onChange={(e) => void patch('start_at_login', e.target.checked)}
+              className="accent-accent"
+            />
+            <span className="text-text text-sm">Start at login</span>
+          </label>
+        </section>
+
+        <section className="border-border border-t py-4">
+          <h2 className="text-muted text-xs font-semibold uppercase tracking-wide">Capture</h2>
+          <label className="mt-2 flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={settings.double_shift_capture}
+              onChange={(e) => void patch('double_shift_capture', e.target.checked)}
+              className="accent-accent"
+            />
+            <span className="text-text text-sm">Double-tap Shift to capture</span>
+          </label>
+          <p className="text-muted mt-1 pl-6 text-xs">
+            Uses a low-level keyboard hook. Off by default.
+          </p>
+          <div className="mt-4 flex items-center gap-2">
+            <span className="text-text w-20 text-sm">Done items</span>
+            {DONE_DISPLAYS.map((d) =>
+              segButton(settings.done_display === d.value, false, d.label, () => {
+                void patch('done_display', d.value);
+              }),
+            )}
+          </div>
+        </section>
+
+        <section className="border-border border-t py-4">
+          <h2 className="text-muted text-xs font-semibold uppercase tracking-wide">Updates</h2>
+          <label className="mt-2 flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={settings.check_for_updates}
+              onChange={(e) => void patch('check_for_updates', e.target.checked)}
+              className="accent-accent"
+            />
+            <span className="text-text text-sm">Check for updates</span>
+          </label>
+        </section>
+
+        <div className="border-border border-t py-3">
+          <p className="text-muted text-sm">Vault: {settings.vault_path ?? 'No vault chosen'}</p>
+        </div>
+      </div>
+    </div>
+  );
+}

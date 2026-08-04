@@ -26,6 +26,11 @@ import { Composer } from './components/Composer';
 import { NoteList } from './components/NoteList';
 import { SearchBar } from './components/SearchBar';
 import { CommandPalette } from './components/CommandPalette';
+import { SectionSwitcher } from './components/SectionSwitcher';
+import { TagBar } from './components/TagBar';
+import { SelectionToolbar } from './components/SelectionToolbar';
+import { SettingsPanel } from './components/SettingsPanel';
+import { ConflictsView } from './components/ConflictsView';
 import { useSettingsStore } from './store/settings';
 import { useNotesStore } from './store/notes';
 import { useUiStore } from './store/ui';
@@ -82,20 +87,42 @@ export default function App() {
       <header className="drag-region flex items-center gap-2 border-b border-border px-3 py-2">
         <span className="h-2.5 w-2.5 rounded-full bg-accent" aria-hidden />
         <span className="text-xs font-semibold tracking-wide">Quarry</span>
-        <div className="no-drag ml-auto w-48">
+        <div className="no-drag ml-auto w-44">
           <SearchBar />
         </div>
+        <button
+          type="button"
+          onClick={() => useUiStore.getState().openSettings()}
+          title="Settings"
+          aria-label="Settings"
+          className="no-drag rounded p-1 text-muted hover:bg-surface-hover hover:text-text"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.2.6.74 1 1.38 1H21a2 2 0 1 1 0 4h-.09c-.64 0-1.18.4-1.51 1z" />
+          </svg>
+        </button>
       </header>
+
+      <div className="border-b border-border">
+        <SectionSwitcher />
+        <TagBar />
+      </div>
+
+      <ConflictsView />
 
       <main className="min-h-0 flex-1">
         <NoteList />
       </main>
+
+      <SelectionToolbar />
 
       <footer className="border-t border-border">
         <Composer />
       </footer>
 
       <CommandPalette />
+      <SettingsPanel />
       <Toaster />
     </div>
   );

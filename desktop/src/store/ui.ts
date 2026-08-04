@@ -13,11 +13,15 @@ export interface Toast {
 
 export interface UiState {
   paletteOpen: boolean;
+  settingsOpen: boolean;
   toasts: Toast[];
 
   openPalette: () => void;
   closePalette: () => void;
   togglePalette: () => void;
+
+  openSettings: () => void;
+  closeSettings: () => void;
 
   /** Errors from the Rust side surface here, never in a console the user cannot see. */
   toast: (message: string, kind?: 'info' | 'error') => void;
@@ -28,11 +32,15 @@ export const useUiStore = create<UiState>((set) => {
   let nextId = 0;
   return {
     paletteOpen: false,
+    settingsOpen: false,
     toasts: [],
 
     openPalette: () => set({ paletteOpen: true }),
     closePalette: () => set({ paletteOpen: false }),
     togglePalette: () => set((s) => ({ paletteOpen: !s.paletteOpen })),
+
+    openSettings: () => set({ settingsOpen: true }),
+    closeSettings: () => set({ settingsOpen: false }),
 
     toast: (message, kind = 'info') => {
       const id = nextId++;
