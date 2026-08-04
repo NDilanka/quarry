@@ -23,7 +23,12 @@
   `target.styles` contains the extended-style booleans that matter.
 #>
 param(
-  [string]$Window
+  [string]$Window,
+  # Disambiguate when the process owns several top-level windows.
+  [string]$RequireTitle,
+  # Consider hidden windows. Required for a pre-warmed panel, which is hidden
+  # by design until the hotkey shows it.
+  [switch]$AllowHidden
 )
 
 $ErrorActionPreference = 'Stop'
@@ -34,7 +39,12 @@ using System.Text;
 using System.Runtime.InteropServices;
 public class Win32Probe {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-  [DllImport("user32.dll")] public static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
+  // CharSet.Unicode is REQUIRED. The default is Ansi, which makes the marshaller
+  // hand a narrow buffer to a wide function: the UTF-16 text is read as ANSI and
+  // truncates at the first embedded null, so every title silently becomes its
+  // first character ("Quarry" -> "Q"). Assertions on titles then compare garbage.
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+  public static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll")] public static extern IntPtr GetWindowLongPtrW(IntPtr h, int idx);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
@@ -102,7 +112,7 @@ if ($Window) {
   # WS_EX_TOOLWINDOW windows, which is exactly Quarry's tray-only / pinned-HUD
   # mode. See _winfind.ps1 for the full explanation.
   . (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) '_winfind.ps1')
-  $h = Find-TargetWindow $Window
+  $h = Find-TargetWindow -Spec $Window -RequireTitle $RequireTitle -AllowHidden:$AllowHidden
   if ($h -ne [IntPtr]::Zero) { $target = Get-WindowFacts $h }
 }
 

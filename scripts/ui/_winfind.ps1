@@ -26,7 +26,10 @@ public class WinFind {
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr p);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
-  [DllImport("user32.dll")] public static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
+  // CharSet.Unicode required — see the note in probe.ps1. Without it every
+  // window title is truncated to its first character.
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+  public static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
   [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rt, B; }
@@ -71,7 +74,7 @@ public class WinFind {
   several top-level windows (message-only helpers, splash windows); the biggest
   visible one is essentially always the real UI.
 #>
-function Find-TargetWindow([string]$Spec) {
+function Find-TargetWindow([string]$Spec, [string]$RequireTitle, [switch]$AllowHidden) {
   if (-not $Spec) { return [IntPtr]::Zero }
   $all = [WinFind]::All()
 
@@ -87,6 +90,23 @@ function Find-TargetWindow([string]$Spec) {
         Select-Object -ExpandProperty Id
       if ($byProc) { $matches = $all | Where-Object { $byProc -contains [int]$_.Pid } }
     }
+  }
+
+  # Disambiguate when a process owns several windows. Quarry is the motivating
+  # case: it owns a 16x16 tray window that is VISIBLE and a 396x769 panel that
+  # is deliberately HIDDEN at startup, so ranking-by-visible picks the tray and
+  # every assertion then describes the wrong window — plausibly, and silently.
+  if ($RequireTitle) {
+    $matches = $matches | Where-Object { $_.Title -and $_.Title -like "*$RequireTitle*" }
+  }
+  # A hidden window is the normal state for a pre-warmed panel, so allow the
+  # caller to say "size matters, visibility does not".
+  if ($AllowHidden) {
+    $best = $matches |
+      Sort-Object -Property @{ Expression = { $_.W * $_.Ht }; Descending = $true } |
+      Select-Object -First 1
+    if ($best) { return $best.H }
+    return [IntPtr]::Zero
   }
 
   # Rank: visible first, then titled, then largest. A process routinely owns
