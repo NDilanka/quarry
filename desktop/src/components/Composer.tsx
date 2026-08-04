@@ -8,7 +8,9 @@ import { useEffect, useRef } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { EditorView } from '@codemirror/view';
 import { createComposerEditor } from '../editor/codemirror';
+import { handleImagePaste, hasImageItem } from '../editor/imagePaste';
 import { useNotesStore } from '../store/notes';
+import { useUiStore } from '../store/ui';
 
 export function Composer(): JSX.Element {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -33,7 +35,26 @@ export function Composer(): JSX.Element {
       },
     });
     viewRef.current = view;
-    return () => view.destroy();
+    const onPaste = (e: ClipboardEvent) => {
+      if (!hasImageItem(e)) return;
+      e.preventDefault();
+      void (async () => {
+        try {
+          const res = await handleImagePaste(e);
+          if (res) {
+            view.dispatch(view.state.replaceSelection(res.markdown));
+            view.focus();
+          }
+        } catch (err) {
+          useUiStore.getState().toast(String(err), 'error');
+        }
+      })();
+    };
+    view.dom.addEventListener('paste', onPaste);
+    return () => {
+      view.dom.removeEventListener('paste', onPaste);
+      view.destroy();
+    };
   }, []);
 
   useEffect(() => {

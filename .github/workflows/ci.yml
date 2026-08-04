@@ -29,6 +29,11 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Test
         run: cargo test --workspace
+      # The 10k reconcile gates live here. They are meaningless in a debug build
+      # — an unoptimized YAML parse is an order of magnitude slower — so the
+      # perf assertions only run in release.
+      - name: Performance gates (release)
+        run: cargo test -p quarry-core --release --test reconcile_test -- --nocapture
 
   # Guard rail: core/ must never gain a GUI dependency. The whole point of the
   # crate is that it is testable without one.
@@ -47,3 +52,83 @@ jobs:
             exit 1
           fi
           echo "core is clean"
+
+  frontend:
+    name: frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: desktop/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Test
+        run: pnpm test
+      - name: Build
+        run: pnpm build
+      # Theming is a one-file concern: every colour comes from a CSS variable
+      # switched by data-theme. A raw hex or a `dark:` variant in a component
+      # means dark mode can rot somewhere nobody re-tests.
+      - name: No raw colours or dark: variants in components
+        run: |
+          if grep -rnE '#[0-9a-fA-F]{6}|dark:' src/components src/store src/editor; then
+            echo "::error::use semantic tokens (bg-surface, text-muted, ...) instead"
+            exit 1
+          fi
+          echo "styling is token-only"
+      # Tailwind silently produces nothing if postcss.config.js is missing: the
+      # build still succeeds, tsc still passes, and the app ships unstyled. The
+      # only symptom is a tiny stylesheet, so assert on its size.
+      - name: Tailwind actually ran
+        run: |
+          CSS=$(find dist/assets -name '*.css' | head -1)
+          SIZE=$(wc -c < "$CSS")
+          echo "$CSS is $SIZE bytes"
+          if [ "$SIZE" -lt 5000 ]; then
+            echo "::error::stylesheet is $SIZE bytes; Tailwind did not run"
+            exit 1
+          fi
+
+  desktop:
+    name: desktop shell (windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: desktop/pnpm-lock.yaml
+      # dist/ is gitignored, and tauri-build embeds it at compile time, so the
+      # frontend MUST be built before cargo or the shell fails on a clean
+      # checkout with a confusing missing-asset error.
+      - name: Build frontend first
+        working-directory: desktop
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+      - name: Clippy
+        working-directory: desktop/src-tauri
+        run: cargo clippy -- -D warnings
+      - name: Test
+        working-directory: desktop/src-tauri
+        run: cargo test

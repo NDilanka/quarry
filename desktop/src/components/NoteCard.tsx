@@ -2,14 +2,18 @@
  * One capture, rendered as a card. The list virtualizes rows, so this
  * component must stay cheap: no layout reads, no timers, no date library.
  */
-import { memo } from 'react';
-import type { MouseEvent } from 'react';
+import { memo, useState } from 'react';
+import type { DragEvent, MouseEvent } from 'react';
 import type { SearchHit } from '../api/types';
 
 export interface NoteCardProps {
   hit: SearchHit;
   selected: boolean;
   onToggleSelect: (id: string, additive: boolean) => void;
+  draggable?: boolean;
+  onDragStart?: (id: string) => void;
+  onDragOver?: (id: string, position: 'before' | 'after') => void;
+  onDrop?: () => void;
 }
 
 /** Inline relative time: "now", "2m", "3h", "5d". RFC3339 UTC input. */
@@ -26,9 +30,40 @@ export const NoteCard = memo(function NoteCard({
   hit,
   selected,
   onToggleSelect,
+  draggable = false,
+  onDragStart,
+  onDragOver,
+  onDrop,
 }: NoteCardProps): JSX.Element {
+  const [dropPos, setDropPos] = useState<'before' | 'after' | null>(null);
+
   const onClick = (e: MouseEvent<HTMLButtonElement>) => {
     onToggleSelect(hit.id, e.ctrlKey || e.metaKey);
+  };
+
+  const handleDragStart = (e: DragEvent<HTMLButtonElement>) => {
+    e.dataTransfer.effectAllowed = 'move';
+    onDragStart?.(hit.id);
+  };
+
+  const handleDragOver = (e: DragEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    if (!onDragOver) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const pos = e.clientY < r.top + r.height / 2 ? 'before' : 'after';
+    setDropPos(pos);
+    onDragOver(hit.id, pos);
+  };
+
+  const handleDrop = (e: DragEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    setDropPos(null);
+    onDrop?.();
+  };
+
+  const handleDragLeave = (e: DragEvent<HTMLButtonElement>) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setDropPos(null);
   };
 
   return (
@@ -36,9 +71,16 @@ export const NoteCard = memo(function NoteCard({
       type="button"
       onClick={onClick}
       aria-pressed={selected}
+      draggable={draggable}
+      onDragStart={draggable ? handleDragStart : undefined}
+      onDragOver={draggable ? handleDragOver : undefined}
+      onDragLeave={draggable ? handleDragLeave : undefined}
+      onDrop={draggable ? handleDrop : undefined}
       className={[
         'block w-full border-l-2 bg-surface px-3 py-2.5 text-left',
         hit.pinned ? 'border-accent' : 'border-transparent',
+        dropPos === 'before' ? 'border-t-2 border-accent' : '',
+        dropPos === 'after' ? 'border-b-2 border-accent' : '',
         'hover:bg-surface-hover',
         selected ? 'ring-2 ring-accent' : 'ring-0',
         hit.done ? 'opacity-50' : '',

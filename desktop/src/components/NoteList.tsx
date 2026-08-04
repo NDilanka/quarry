@@ -20,7 +20,14 @@ export function NoteList(): JSX.Element {
   const error = useNotesStore((s) => s.error);
   const selectOnly = useNotesStore((s) => s.selectOnly);
   const toggleSelected = useNotesStore((s) => s.toggleSelected);
+  const query = useNotesStore((s) => s.query);
   const [choosing, setChoosing] = useState(false);
+
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overId, setOverId] = useState<string | null>(null);
+  const [overPos, setOverPos] = useState<'before' | 'after'>('after');
+
+  const canReorder = query.sort === 'manual';
 
   const parentRef = useRef<HTMLDivElement>(null);
   const rowVirtualizer = useVirtualizer({
@@ -37,6 +44,38 @@ export function NoteList(): JSX.Element {
     },
     [toggleSelected, selectOnly],
   );
+
+  const handleDragStart = useCallback((id: string) => {
+    setDragId(id);
+    setOverId(null);
+  }, []);
+
+  const handleDragOver = useCallback((id: string, pos: 'before' | 'after') => {
+    setOverId(id);
+    setOverPos(pos);
+  }, []);
+
+  const handleDrop = useCallback(() => {
+    if (dragId == null || overId == null || dragId === overId) {
+      setDragId(null);
+      setOverId(null);
+      return;
+    }
+    const rest = hits.filter((h) => h.id !== dragId);
+    const idx = rest.findIndex((h) => h.id === overId);
+    if (idx === -1) {
+      setDragId(null);
+      setOverId(null);
+      return;
+    }
+    const before =
+      overPos === 'before' ? (rest[idx - 1]?.id ?? null) : (rest[idx]?.id ?? null);
+    const after =
+      overPos === 'before' ? (rest[idx]?.id ?? null) : (rest[idx + 1]?.id ?? null);
+    void useNotesStore.getState().reorder(dragId, before, after);
+    setDragId(null);
+    setOverId(null);
+  }, [dragId, overId, overPos, hits]);
 
   const noVault = error != null && error.toLowerCase().includes('no vault');
 
@@ -117,6 +156,10 @@ export function NoteList(): JSX.Element {
                     hit={hit}
                     selected={selected.has(hit.id)}
                     onToggleSelect={handleToggle}
+                    draggable={canReorder}
+                    onDragStart={handleDragStart}
+                    onDragOver={handleDragOver}
+                    onDrop={handleDrop}
                   />
                 </div>
               );
