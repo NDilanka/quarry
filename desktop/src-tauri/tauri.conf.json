@@ -46,6 +46,8 @@
   },
   "bundle": {
     "active": true,
+    "_comment_createUpdaterArtifacts": "REQUIRED for the updater. Without it Tauri emits the installer but no .sig and no latest.json, so includeUpdaterJson has nothing to publish. The release installs correctly and can then never update itself — and that is unfixable for anyone who already installed it.",
+    "createUpdaterArtifacts": true,
     "targets": ["nsis", "app", "dmg", "appimage", "deb", "rpm"],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico", "icons/icon.icns"],
     "licenseFile": "../../LICENSE",
