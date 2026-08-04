@@ -1,0 +1,87 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+  ORCHESTRATOR-OWNED. Component agents must NOT edit this file.
+
+  Every colour in the app comes from these tokens, switched by the `data-theme`
+  attribute on <html>. Components reference the semantic Tailwind names
+  (bg-surface, text-muted, border-border) and never a raw hex value, so themes
+  stay a one-file concern and dark mode cannot rot in a component nobody
+  re-tested.
+*/
+
+:root,
+:root[data-theme='light'] {
+  --q-bg: #fafafa;
+  --q-surface: #ffffff;
+  --q-surface-hover: #f4f4f5;
+  --q-border: #e4e4e7;
+  --q-text: #18181b;
+  --q-text-muted: #71717a;
+  --q-accent: #b87333; /* copper */
+  --q-danger: #dc2626;
+  --q-font-sans: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --q-font-mono: Consolas, ui-monospace, 'SF Mono', monospace;
+}
+
+:root[data-theme='dark'] {
+  --q-bg: #18181b;
+  --q-surface: #27272a;
+  --q-surface-hover: #3f3f46;
+  --q-border: #3f3f46;
+  --q-text: #e4e4e7;
+  --q-text-muted: #a1a1aa;
+  --q-accent: #d08b4f;
+  --q-danger: #f87171;
+}
+
+/* Theme::System resolves here until the app stamps an explicit data-theme. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --q-bg: #18181b;
+    --q-surface: #27272a;
+    --q-surface-hover: #3f3f46;
+    --q-border: #3f3f46;
+    --q-text: #e4e4e7;
+    --q-text-muted: #a1a1aa;
+    --q-accent: #d08b4f;
+    --q-danger: #f87171;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--q-bg);
+  color: var(--q-text);
+  font-family: var(--q-font-sans);
+  font-size: 14px;
+  overflow: hidden; /* the panel never scrolls as a whole; lists scroll */
+}
+
+/* The window is frameless, so this class marks the drag handle. */
+.drag-region {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--q-border);
+  border-radius: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}

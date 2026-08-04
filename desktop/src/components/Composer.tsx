@@ -1,0 +1,46 @@
+/**
+ * The bottom composer.
+ *
+ * CodeMirror 6, never a rich-text editor: pasting "## Foo" must insert those
+ * literal characters. With CM6's text document model that is free.
+ */
+import { useEffect, useRef } from 'react';
+import { EditorView } from '@codemirror/view';
+import { createComposerEditor } from '../editor/codemirror';
+import { useNotesStore } from '../store/notes';
+
+export function Composer(): JSX.Element {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<EditorView | null>(null);
+
+  useEffect(() => {
+    if (!hostRef.current) return;
+    const view = createComposerEditor({
+      parent: hostRef.current,
+      onSubmit: (text: string) => {
+        if (text.trim() === '') return;
+        void useNotesStore.getState().create(text);
+        view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: '' } });
+        view.focus();
+      },
+      onEscape: () => {
+        if (view.state.doc.length > 0) {
+          view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: '' } });
+        } else {
+          view.contentDOM.blur();
+        }
+      },
+    });
+    viewRef.current = view;
+    return () => view.destroy();
+  }, []);
+
+  const modifier = navigator.platform.toLowerCase().includes('mac') ? 'Cmd' : 'Ctrl';
+
+  return (
+    <div className="border-border bg-surface border-t">
+      <div ref={hostRef} />
+      <div className="text-muted text-xs px-2 pb-1">{modifier}+Enter to save</div>
+    </div>
+  );
+}

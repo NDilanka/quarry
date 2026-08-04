@@ -27,6 +27,11 @@
 param(
   [Parameter(Mandatory = $true)][string]$Out,
   [string]$Window,
+  # Same disambiguation probe.ps1 has. Without these, capturing "Quarry" by PID
+  # returns its 16x16 tray icon rather than the panel, because the panel is
+  # hidden by design and the ranking prefers visible windows.
+  [string]$RequireTitle,
+  [switch]$AllowHidden,
   [int]$DelayMs = 250
 )
 
@@ -51,7 +56,7 @@ Start-Sleep -Milliseconds $DelayMs
 if ($Window) {
   # EnumWindows, not MainWindowHandle — see _winfind.ps1.
   . (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) '_winfind.ps1')
-  $h = Find-TargetWindow $Window
+  $h = Find-TargetWindow -Spec $Window -RequireTitle $RequireTitle -AllowHidden:$AllowHidden
   if ($h -eq [IntPtr]::Zero) { Write-Error "no window matching '$Window'"; exit 2 }
 
   $r = New-Object Win32Shot+RECT
