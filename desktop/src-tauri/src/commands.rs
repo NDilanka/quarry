@@ -40,6 +40,29 @@ pub fn reregister_hotkeys(app: tauri::AppHandle) -> Result<Vec<String>, String> 
     Ok(crate::tray::rebind_all(&app))
 }
 
+/// F2 — turn double-tap-Shift capture on or off right now, with no restart.
+/// Installing or removing a global keyboard hook is exactly the kind of thing a
+/// user toggles and then immediately expects to work (or to have stopped).
+#[allow(dead_code)] // registered in main.rs by the orchestrator, not yet wired
+#[tauri::command]
+pub fn set_double_shift_enabled(app: tauri::AppHandle, enabled: bool) -> R<()> {
+    let window_ms = {
+        let state = app.state::<AppState>();
+        let mut settings = state.settings.lock().map_err(|e| e.to_string())?;
+        settings.double_shift_capture = enabled;
+        config::save_settings(&settings).map_err(|e| e.to_string())?;
+        settings.double_shift_window_ms
+    };
+    // The settings lock is released before the hook is touched: nothing on the
+    // keyboard-hook side may ever end up waiting on a settings read.
+    if enabled {
+        crate::tray::start_double_shift(&app, window_ms)
+    } else {
+        crate::shift_hook::stop();
+        Ok(())
+    }
+}
+
 #[tauri::command]
 pub fn get_capabilities() -> R<Capabilities> {
     Ok(crate::platform::current().capabilities())

@@ -45,9 +45,45 @@ export function createComposerEditor(opts: ComposerEditorOptions): EditorView {
           ...historyKeymap,
           ...defaultKeymap,
         ]),
+        // Every colour here comes from a theme token so the editor follows
+        // light/dark with the rest of the app.
+        //
+        // The caret rules are NOT cosmetic. CodeMirror's base theme assumes a
+        // light background and sets `caret-color: black`; on the dark surface
+        // that is black-on-near-black, so the editor looks dead even when it
+        // has focus and is accepting input. Combined with a collapsed height
+        // that reads as "there is no input field at all".
         EditorView.theme({
-          '&': { fontSize: '13px' },
-          '.cm-content': { fontFamily: 'var(--q-font-sans)' },
+          '&': {
+            fontSize: '13px',
+            color: 'var(--q-text)',
+            backgroundColor: 'transparent',
+          },
+          // CM6 draws its own focus ring; the container shows focus instead.
+          '&.cm-focused': { outline: 'none' },
+          '.cm-content': {
+            fontFamily: 'var(--q-font-sans)',
+            padding: '10px 12px',
+            // Without a min-height an empty document is a ~20px sliver that is
+            // near-impossible to click.
+            minHeight: '68px',
+            caretColor: 'var(--q-accent)',
+          },
+          '.cm-scroller': {
+            overflow: 'auto',
+            // Grows with the text, then scrolls rather than pushing the note
+            // list off the top of a 760px panel.
+            maxHeight: '180px',
+            lineHeight: '1.55',
+          },
+          '.cm-cursor, .cm-dropCursor': {
+            borderLeftColor: 'var(--q-accent)',
+            borderLeftWidth: '2px',
+          },
+          '.cm-placeholder': { color: 'var(--q-text-muted)' },
+          '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection':
+            { backgroundColor: 'var(--q-surface-hover)' },
+          '.cm-line': { padding: '0' },
         }),
       ],
     }),

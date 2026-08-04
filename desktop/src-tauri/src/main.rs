@@ -13,6 +13,7 @@
 mod capture;
 mod commands;
 mod platform;
+mod shift_hook;
 mod state;
 mod tray;
 
@@ -71,6 +72,7 @@ fn main() {
             commands::set_panel_mode,
             commands::hide_panel,
             commands::reregister_hotkeys,
+            commands::set_double_shift_enabled,
             commands::open_deeplink,
             commands::reveal_in_file_manager,
         ])

@@ -81,9 +81,25 @@ export function Composer(): JSX.Element {
   const modifier = navigator.platform.toLowerCase().includes('mac') ? 'Cmd' : 'Ctrl';
 
   return (
-    <div className="border-border bg-surface border-t">
+    // Clicking anywhere in the composer focuses the editor. Without this the
+    // only hit target is the text itself, and an empty document is a thin
+    // strip — the user has to hunt for a caret that is not there yet.
+    <div
+      className="border-border bg-surface border-t focus-within:border-accent cursor-text"
+      onMouseDown={(e) => {
+        // Only when the click did not land on the editor already, so a click
+        // that positions the caret is not overridden and sent to the end.
+        if (!(e.target as HTMLElement).closest('.cm-editor')) {
+          e.preventDefault();
+          viewRef.current?.focus();
+        }
+      }}
+    >
       <div ref={hostRef} />
-      <div className="text-muted text-xs px-2 pb-1">{modifier}+Enter to save</div>
+      <div className="text-muted flex items-center justify-between px-3 pb-1.5 text-xs">
+        <span>{modifier}+Enter to save</span>
+        <span className="opacity-70">Esc to clear</span>
+      </div>
     </div>
   );
 }

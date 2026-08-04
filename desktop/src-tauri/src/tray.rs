@@ -44,7 +44,13 @@ pub fn install(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             "toggle_hud" => toggle_hud(app),
             "open_vault" => emit_action(app, "open_vault"),
             "rebuild_index" => emit_action(app, "rebuild_index"),
-            "quit" => app.exit(0),
+            // Unhook before exiting. Windows would tear the hook down with the
+            // process anyway, but doing it explicitly means the keyboard is
+            // provably released before anything else starts shutting down.
+            "quit" => {
+                crate::shift_hook::stop();
+                app.exit(0)
+            }
             other => eprintln!("tray: unknown menu event: {other}"),
         })
         .build(app)?;
@@ -56,7 +62,34 @@ pub fn install(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     // against a settings read.
     rebind_all(app.handle());
 
+    // F2 — double-tap Shift. Strictly opt-in: it installs a low-level keyboard
+    // hook that sees every keystroke on the machine, so it is only ever started
+    // when the user has actually asked for it. The settings lock is dropped
+    // before the hook goes in, for the same reason as above.
+    let state = app.state::<crate::state::AppState>();
+    let (double_shift, window_ms) = {
+        let settings = state.settings.lock().unwrap_or_else(|e| e.into_inner());
+        (
+            settings.double_shift_capture,
+            settings.double_shift_window_ms,
+        )
+    };
+    if double_shift {
+        if let Err(e) = start_double_shift(app.handle(), window_ms) {
+            // A hook that will not install must never block startup.
+            eprintln!("tray: could not start double-shift capture: {e}");
+        }
+    }
+
     Ok(())
+}
+
+/// Start the F2 double-tap-Shift hook, firing the same capture path as the
+/// capture hotkey. The gesture runs `capture_and_create` on the hook's worker
+/// thread — never inside the keyboard callback itself.
+pub fn start_double_shift(app: &tauri::AppHandle, window_ms: u32) -> Result<(), String> {
+    let handle = app.clone();
+    crate::shift_hook::start(window_ms, move || capture_and_create(&handle))
 }
 
 /// Unregister every global shortcut and rebind from the CURRENT settings.
@@ -78,7 +111,7 @@ pub fn rebind_all(app: &tauri::AppHandle) -> Vec<String> {
         app,
         "capture_selection",
         &keybindings.capture_selection,
-        on_capture_shortcut,
+        capture_and_create,
     ));
     failed.extend(register_hotkey(
         app,
@@ -141,7 +174,11 @@ where
 
 /// Silent capture: grab the selection, create the note, emit — then return.
 /// No panel, no focus change; capturing must not interrupt the user.
-fn on_capture_shortcut(app: &tauri::AppHandle) {
+///
+/// Shared by the capture hotkey and the F2 double-shift hook, so both triggers
+/// are the same code path by construction. Never call this from the keyboard
+/// callback: it sleeps ~150ms waiting on the clipboard.
+pub fn capture_and_create(app: &tauri::AppHandle) {
     match crate::capture::capture_selection(app, crate::platform::current().as_ref()) {
         Ok((text, source)) => {
             let state = app.state::<crate::state::AppState>();
