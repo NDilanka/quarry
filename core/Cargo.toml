@@ -21,6 +21,17 @@ notify.workspace = true
 notify-debouncer-full.workspace = true
 walkdir.workspace = true
 rand.workspace = true
+fastembed = { workspace = true, optional = true }
+
+[features]
+# Semantic search is OFF by default. fastembed links ONNX Runtime, which
+# adds tens of megabytes to every binary and minutes to every build. The
+# product is positioned on a ~4 MB installer against Electron's ~300 MB,
+# and paying that cost unconditionally for a P2 feature that defaults to
+# off would trade the main differentiator for something most users never
+# enable. Build with --features semantic to include it.
+default = []
+semantic = ["dep:fastembed"]
 
 [dev-dependencies]
 tempfile.workspace = true

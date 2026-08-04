@@ -27,6 +27,7 @@ notify-debouncer-full = "0.4"
 walkdir = "2"
 rand = "0.8"
 tempfile = "3"
+fastembed = "4"
 
 [profile.release]
 opt-level = "s"

@@ -35,6 +35,26 @@ jobs:
       - name: Performance gates (release)
         run: cargo test -p quarry-core --release --test reconcile_test -- --nocapture
 
+  # Semantic search is behind an optional feature because fastembed links ONNX
+  # Runtime — tens of megabytes in every binary and minutes on every build, for
+  # a P2 feature that defaults to off. Building it on the whole 3-OS matrix
+  # would tax every run, so it gets ONE job on Linux. Off by default, but never
+  # untested: an optional feature nobody compiles is a broken feature waiting to
+  # be discovered by whoever first turns it on.
+  semantic:
+    name: optional semantic feature
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Build and test with --features semantic
+        run: |
+          cargo clippy -p quarry-core --features semantic --all-targets -- -D warnings
+          cargo test -p quarry-core --features semantic
+
   # Guard rail: core/ must never gain a GUI dependency. The whole point of the
   # crate is that it is testable without one.
   core-purity:

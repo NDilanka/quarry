@@ -16,6 +16,8 @@
 #![forbid(unsafe_code)]
 
 pub mod config;
+#[cfg(feature = "semantic")]
+pub mod embed;
 pub mod error;
 pub mod frontmatter;
 pub mod ids;
