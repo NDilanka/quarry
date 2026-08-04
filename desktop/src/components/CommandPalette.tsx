@@ -224,13 +224,13 @@ export function CommandPalette(): JSX.Element | null {
 
   return (
     <div
-      className="bg-bg/70 fixed inset-0 z-50 flex items-start justify-center pt-24"
+      className="bg-panel/70 fixed inset-0 z-50 flex items-start justify-center pt-24"
       onClick={(e) => {
         if (e.target === e.currentTarget) useUiStore.getState().closePalette();
       }}
     >
-      <div className="bg-surface border-border w-full max-w-md overflow-hidden rounded-lg border shadow-lg">
-        <div className="border-border border-b px-3 py-2">
+      <div className="bg-card border-rule w-full max-w-md overflow-hidden rounded-menu border shadow-menu">
+        <div className="border-rule border-b px-3 py-2">
           <input
             ref={inputRef}
             type="text"
@@ -238,7 +238,7 @@ export function CommandPalette(): JSX.Element | null {
             onChange={(e) => setFilter(e.target.value)}
             onKeyDown={onInputKeyDown}
             placeholder="Type a command"
-            className="bg-bg text-text w-full rounded px-2 py-1.5 text-sm outline-none"
+            className="bg-panel text-text w-full rounded px-2 py-1.5 text-body outline-none"
           />
         </div>
         <ul className="max-h-80 overflow-y-auto py-1">
@@ -248,8 +248,8 @@ export function CommandPalette(): JSX.Element | null {
                 type="button"
                 onClick={cmd.run}
                 onMouseEnter={() => setHighlight(i)}
-                className={`block w-full px-3 py-1.5 text-left text-sm hover:bg-surface-hover ${
-                  i === highlight ? 'bg-surface-hover text-text' : 'text-muted'
+                className={`block w-full px-3 py-1.5 text-left text-body hover:bg-card/85 ${
+                  i === highlight ? 'bg-accent text-white' : 'text-secondary'
                 }`}
               >
                 {cmd.label}
@@ -257,7 +257,7 @@ export function CommandPalette(): JSX.Element | null {
             </li>
           ))}
           {filtered.length === 0 && (
-            <li className="text-muted px-3 py-1.5 text-sm">No matching commands</li>
+            <li className="text-secondary px-3 py-1.5 text-body">No matching commands</li>
           )}
         </ul>
       </div>

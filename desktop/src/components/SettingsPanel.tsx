@@ -205,8 +205,8 @@ export function SettingsPanel(): JSX.Element | null {
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`rounded px-3 py-1 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-        active ? 'bg-surface-hover text-text' : 'text-muted hover:bg-surface-hover'
+      className={`rounded-card px-3 py-1 text-body transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+        active ? 'bg-card/85 text-text' : 'text-secondary hover:bg-card/85'
       }`}
     >
       {label}
@@ -214,17 +214,17 @@ export function SettingsPanel(): JSX.Element | null {
   );
 
   return (
-    <div className="bg-bg absolute inset-0 z-40 overflow-y-auto">
-      <div className="border-border mx-auto w-full max-w-xl border-x px-4">
-        <div className="border-border flex items-start justify-between border-b py-3">
+    <div className="bg-panel absolute inset-0 z-40 overflow-y-auto">
+      <div className="border-rule mx-auto w-full max-w-xl border-x px-4">
+        <div className="border-rule flex items-start justify-between border-b py-3">
           <div className="min-w-0">
-            <h1 className="text-text text-lg font-semibold">Settings</h1>
-            <p className="text-muted text-xs">Quarry {version ?? '(version unknown)'}</p>
+            <h1 className="text-text text-title font-semibold">Settings</h1>
+            <p className="text-secondary text-meta">Quarry {version ?? '(version unknown)'}</p>
           </div>
           <button
             type="button"
             onClick={closeSettings}
-            className="bg-surface-hover text-text shrink-0 rounded px-2 py-1 text-sm"
+            className="bg-card/85 text-text shrink-0 rounded-card px-2 py-1 text-body"
           >
             Close
           </button>
@@ -232,12 +232,12 @@ export function SettingsPanel(): JSX.Element | null {
 
         {announced && (
           // A waiting update is good news, not a fault — accent border, never danger.
-          <div className="border-accent bg-surface text-text mt-3 flex items-center justify-between gap-2 rounded border px-3 py-2 text-sm">
+          <div className="border-accent bg-card text-text mt-3 flex items-center justify-between gap-2 rounded-card border px-3 py-2 text-body">
             <span className="min-w-0">Quarry {announced} is available</span>
             <button
               type="button"
               onClick={() => void runInstall()}
-              className="bg-surface-hover text-text shrink-0 rounded px-3 py-1 text-sm"
+              className="bg-card/85 text-text shrink-0 rounded-card px-3 py-1 text-body"
             >
               Install and restart
             </button>
@@ -245,7 +245,7 @@ export function SettingsPanel(): JSX.Element | null {
         )}
 
         {capabilities.global_hotkey === false && (
-          <div className="border-danger text-danger mt-3 rounded border px-3 py-2 text-sm">
+          <div className="border-danger text-danger mt-3 rounded-card border px-3 py-2 text-body">
             <p className="font-medium">Global shortcuts are unavailable in this session.</p>
             {capabilities.notes.map((note) => (
               <p key={note} className="mt-1">
@@ -256,10 +256,10 @@ export function SettingsPanel(): JSX.Element | null {
         )}
 
         <section className="py-4">
-          <h2 className="text-muted text-xs font-semibold uppercase tracking-wide">Appearance</h2>
+          <h2 className="text-secondary text-meta font-semibold uppercase tracking-wide">Appearance</h2>
           <div className="mt-2">
             <div className="flex items-center gap-2">
-              <span className="text-text w-20 text-sm">Theme</span>
+              <span className="text-text w-20 text-body">Theme</span>
               {THEMES.map((t) =>
                 segButton(settings.theme === t.value, false, t.label, () => {
                   void patch('theme', t.value);
@@ -269,7 +269,7 @@ export function SettingsPanel(): JSX.Element | null {
           </div>
           <div className="mt-4">
             <div className="flex items-center gap-3">
-              <span className="text-text w-20 text-sm">Panel opacity</span>
+              <span className="text-text w-20 text-body">Panel opacity</span>
               <input
                 type="range"
                 min={0.3}
@@ -279,18 +279,18 @@ export function SettingsPanel(): JSX.Element | null {
                 onChange={(e) => void patch('panel_opacity', Number(e.target.value))}
                 className="accent-accent flex-1"
               />
-              <span className="text-muted w-12 text-right text-sm">
+              <span className="text-secondary w-12 text-right text-body">
                 {Math.round(settings.panel_opacity * 100)}%
               </span>
             </div>
           </div>
         </section>
 
-        <section className="border-border border-t py-4">
-          <h2 className="text-muted text-xs font-semibold uppercase tracking-wide">Window</h2>
+        <section className="border-rule border-t py-4">
+          <h2 className="text-secondary text-meta font-semibold uppercase tracking-wide">Window</h2>
           <div className="mt-2">
             <div className="flex items-center gap-2">
-              <span className="text-text w-20 text-sm">Panel mode</span>
+              <span className="text-text w-20 text-body">Panel mode</span>
               {PANEL_MODES.map((m) =>
                 segButton(settings.panel_mode === m.value, hudBlocked && m.value === 'pinned_hud', m.label, () => {
                   void patch('panel_mode', m.value);
@@ -298,7 +298,7 @@ export function SettingsPanel(): JSX.Element | null {
               )}
             </div>
             {hudBlocked && (
-              <p className="text-muted mt-1 pl-[88px] text-xs">
+              <p className="text-secondary mt-1 pl-[88px] text-meta">
                 {noteFor(['hud', 'activat', 'always']) ?? 'Not supported on this system.'}
               </p>
             )}
@@ -311,10 +311,10 @@ export function SettingsPanel(): JSX.Element | null {
               onChange={(e) => void patch('hide_from_taskbar', e.target.checked)}
               className="accent-accent disabled:opacity-50"
             />
-            <span className="text-text text-sm">Hide from taskbar and Alt-Tab</span>
+            <span className="text-text text-body">Hide from taskbar and Alt-Tab</span>
           </label>
           {taskbarBlocked && (
-            <p className="text-muted mt-1 pl-6 text-xs">
+            <p className="text-secondary mt-1 pl-6 text-meta">
               {noteFor(['taskbar', 'alt-tab', 'alt tab']) ?? 'Not supported on this system.'}
             </p>
           )}
@@ -325,12 +325,12 @@ export function SettingsPanel(): JSX.Element | null {
               onChange={(e) => void patch('start_at_login', e.target.checked)}
               className="accent-accent"
             />
-            <span className="text-text text-sm">Start at login</span>
+            <span className="text-text text-body">Start at login</span>
           </label>
         </section>
 
-        <section className="border-border border-t py-4">
-          <h2 className="text-muted text-xs font-semibold uppercase tracking-wide">Capture</h2>
+        <section className="border-rule border-t py-4">
+          <h2 className="text-secondary text-meta font-semibold uppercase tracking-wide">Capture</h2>
           <label className="mt-2 flex items-center gap-2">
             <input
               type="checkbox"
@@ -338,13 +338,13 @@ export function SettingsPanel(): JSX.Element | null {
               onChange={(e) => void patch('double_shift_capture', e.target.checked)}
               className="accent-accent"
             />
-            <span className="text-text text-sm">Double-tap Shift to capture</span>
+            <span className="text-text text-body">Double-tap Shift to capture</span>
           </label>
-          <p className="text-muted mt-1 pl-6 text-xs">
+          <p className="text-secondary mt-1 pl-6 text-meta">
             Uses a low-level keyboard hook. Off by default.
           </p>
           <div className="mt-4 flex items-center gap-2">
-            <span className="text-text w-20 text-sm">Done items</span>
+            <span className="text-text w-20 text-body">Done items</span>
             {DONE_DISPLAYS.map((d) =>
               segButton(settings.done_display === d.value, false, d.label, () => {
                 void patch('done_display', d.value);
@@ -353,8 +353,8 @@ export function SettingsPanel(): JSX.Element | null {
           </div>
         </section>
 
-        <section className="border-border border-t py-4">
-          <h2 className="text-muted text-xs font-semibold uppercase tracking-wide">Shortcuts</h2>
+        <section className="border-rule border-t py-4">
+          <h2 className="text-secondary text-meta font-semibold uppercase tracking-wide">Shortcuts</h2>
           <div className="mt-2">
             {SHORTCUTS.map(({ field, label }) => {
               const hotkey = settings.keybindings[field];
@@ -363,16 +363,16 @@ export function SettingsPanel(): JSX.Element | null {
               return (
                 <div key={field} className="mt-2 flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <span className="text-text text-sm">{label}</span>
+                    <span className="text-text text-body">{label}</span>
                     <div className="mt-1">
                       <span
-                        className="bg-surface-hover text-text rounded px-2 py-0.5 text-xs"
+                        className="bg-card/85 text-text rounded-card px-2 py-0.5 text-meta"
                         title={hotkey.code}
                       >
                         {prettyHotkey(hotkey)}
                       </span>
                     </div>
-                    {hint && <p className="text-danger mt-1 text-xs">{hint}</p>}
+                    {hint && <p className="text-danger mt-1 text-meta">{hint}</p>}
                   </div>
                   <button
                     type="button"
@@ -380,7 +380,7 @@ export function SettingsPanel(): JSX.Element | null {
                       setHints((h) => ({ ...h, [field]: undefined }));
                       setRecording(isRecording ? null : field);
                     }}
-                    className="bg-surface-hover text-text shrink-0 rounded px-3 py-1 text-sm"
+                    className="bg-card/85 text-text shrink-0 rounded-card px-3 py-1 text-body"
                   >
                     {isRecording ? 'Press keys…' : 'Change'}
                   </button>
@@ -390,8 +390,8 @@ export function SettingsPanel(): JSX.Element | null {
           </div>
         </section>
 
-        <section className="border-border border-t py-4">
-          <h2 className="text-muted text-xs font-semibold uppercase tracking-wide">Updates</h2>
+        <section className="border-rule border-t py-4">
+          <h2 className="text-secondary text-meta font-semibold uppercase tracking-wide">Updates</h2>
           <label className="mt-2 flex items-center gap-2">
             <input
               type="checkbox"
@@ -399,7 +399,7 @@ export function SettingsPanel(): JSX.Element | null {
               onChange={(e) => void patch('check_for_updates', e.target.checked)}
               className="accent-accent"
             />
-            <span className="text-text text-sm">Check for updates</span>
+            <span className="text-text text-body">Check for updates</span>
           </label>
 
           <div className="mt-3 flex items-center gap-2">
@@ -407,7 +407,7 @@ export function SettingsPanel(): JSX.Element | null {
               type="button"
               onClick={() => void runCheck()}
               disabled={checking}
-              className="bg-surface-hover text-text rounded px-3 py-1 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+              className="bg-card/85 text-text rounded-card px-3 py-1 text-body disabled:cursor-not-allowed disabled:opacity-50"
             >
               {checking ? 'Checking…' : 'Check now'}
             </button>
@@ -415,7 +415,7 @@ export function SettingsPanel(): JSX.Element | null {
               <button
                 type="button"
                 onClick={() => void runInstall()}
-                className="bg-surface-hover text-accent rounded px-3 py-1 text-sm"
+                className="bg-card/85 text-accent rounded-card px-3 py-1 text-body"
               >
                 Install and restart
               </button>
@@ -424,7 +424,7 @@ export function SettingsPanel(): JSX.Element | null {
           {update && (
             // Being offline is ordinary, not something the user must act on, so
             // a failed check is muted text and never the danger colour.
-            <p className="text-muted mt-2 text-xs">
+            <p className="text-secondary mt-2 text-meta">
               {update.error !== null
                 ? "Couldn't reach the update server."
                 : update.available
@@ -434,8 +434,8 @@ export function SettingsPanel(): JSX.Element | null {
           )}
         </section>
 
-        <div className="border-border border-t py-3">
-          <p className="text-muted text-sm">Vault: {settings.vault_path ?? 'No vault chosen'}</p>
+        <div className="border-rule border-t py-3">
+          <p className="text-secondary text-body">Vault: {settings.vault_path ?? 'No vault chosen'}</p>
         </div>
       </div>
     </div>

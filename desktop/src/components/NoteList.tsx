@@ -185,19 +185,19 @@ export function NoteList(): JSX.Element {
   return (
     <div className="flex h-full flex-col">
       {error && (
-        <div className="border-b border-border px-3 py-2 text-sm text-danger" role="alert">
+        <div className="text-danger text-meta px-3 py-2" role="alert">
           {error}
         </div>
       )}
       {hits.length === 0 && !loading ? (
         noVault ? (
-          <div className="flex h-full flex-col items-center justify-center gap-3 px-3 text-center">
-            <p className="text-sm text-muted">
+          <div className="flex h-full flex-col items-center justify-end pb-4 gap-3 px-3 text-center">
+            <p className="text-meta text-secondary">
               No vault is open. Choose a folder to store your notes.
             </p>
             <button
               type="button"
-              className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-bg disabled:opacity-60"
+              className="bg-accent text-white rounded-card px-3 py-1.5 text-meta font-medium disabled:opacity-60"
               onClick={() => void handleChooseVault()}
               disabled={choosing}
             >
@@ -205,9 +205,9 @@ export function NoteList(): JSX.Element {
             </button>
           </div>
         ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-1 px-3 text-center">
-            <p className="text-sm text-muted">Nothing captured yet</p>
-            <p className="text-xs text-muted">
+          <div className="flex h-full flex-col items-center justify-end pb-4 gap-1 px-3 text-center">
+            <p className="text-title font-semibold text-text">Nothing captured yet</p>
+            <p className="text-meta text-secondary">
               Press your capture hotkey anywhere to save a selection.
             </p>
           </div>
@@ -217,7 +217,7 @@ export function NoteList(): JSX.Element {
           ref={parentRef}
           tabIndex={0}
           onKeyDown={handleKeyDown}
-          className="h-full min-h-0 overflow-auto outline-none"
+          className="h-full min-h-0 overflow-auto outline-none px-[15px]"
         >
           <div
             style={{
@@ -233,7 +233,7 @@ export function NoteList(): JSX.Element {
                   key={v.key}
                   data-index={v.index}
                   ref={rowVirtualizer.measureElement}
-                  className={v.index === focusedIndex ? 'ring-1 ring-border' : ''}
+                  className={v.index === focusedIndex ? 'ring-1 ring-accent' : ''}
                   style={{
                     position: 'absolute',
                     top: 0,

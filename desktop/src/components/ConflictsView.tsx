@@ -22,18 +22,18 @@ export function ConflictsView(): JSX.Element | null {
   if (conflicts.length === 0) return null;
 
   return (
-    <div className="border-b border-border bg-surface px-3 py-2 text-xs">
+    <div className="border-b border-rule bg-card px-3 py-2 text-meta">
       <p className="text-danger font-medium">
         {conflicts.length} sync conflict{conflicts.length === 1 ? '' : 's'}
       </p>
       <ul className="mt-1 space-y-0.5">
         {conflicts.map((c) => (
-          <li key={c.rel_path} className="text-muted truncate">
+          <li key={c.rel_path} className="text-secondary truncate">
             {c.rel_path}
           </li>
         ))}
       </ul>
-      <p className="text-muted mt-1">
+      <p className="text-secondary mt-1">
         Your sync client saved competing copies. Open the vault folder to resolve them.
       </p>
     </div>
