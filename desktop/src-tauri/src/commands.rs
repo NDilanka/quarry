@@ -251,6 +251,18 @@ pub fn capture_screen(state: State<AppState>) -> R<String> {
 
 // --- updates ---------------------------------------------------------------
 
+/// The running version, e.g. "0.1.2". Read out of the binary's own package
+/// info: no network, no filesystem, never fails.
+///
+/// Shown unconditionally in Settings — until this existed there was no way to
+/// tell which version you were running from inside the app, which is exactly
+/// how three shipped releases went unnoticed.
+#[allow(dead_code)] // registered in main.rs by the orchestrator, not yet wired
+#[tauri::command]
+pub fn get_app_version(app: tauri::AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
 /// The update found by the last successful `check_for_update`, so `install_update`
 /// does not have to make a second round trip.
 ///

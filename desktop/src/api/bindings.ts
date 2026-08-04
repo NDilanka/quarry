@@ -156,6 +156,24 @@ export const checkForUpdate = () => invoke<UpdateCheck>('check_for_update');
  */
 export const installUpdate = () => invoke<void>('install_update');
 
+/**
+ * The running version, e.g. "0.1.2". Always available, no network involved.
+ *
+ * Displayed unconditionally in Settings. Until this existed there was no way to
+ * tell which version you were on from inside the app at all.
+ */
+export const getAppVersion = () => invoke<string>('get_app_version');
+
+/**
+ * Fired from Rust when a startup check finds a newer version.
+ *
+ * The updater plugin does nothing on its own — something has to ask it. Before
+ * this existed the app never polled at all, so shipped releases sat unnoticed
+ * however correct the manifest was.
+ */
+export const onUpdateAvailable = (cb: (version: string) => void): Promise<UnlistenFn> =>
+  listen<string>('update-available', (e) => cb(e.payload));
+
 // ---------------------------------------------------------------------------
 // Window & shell
 // ---------------------------------------------------------------------------

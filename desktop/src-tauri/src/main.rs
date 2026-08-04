@@ -69,6 +69,7 @@ fn main() {
             commands::capture_selection,
             commands::put_attachment,
             commands::capture_screen,
+            commands::get_app_version,
             commands::check_for_update,
             commands::install_update,
             commands::set_panel_mode,

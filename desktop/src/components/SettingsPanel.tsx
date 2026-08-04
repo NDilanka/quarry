@@ -5,7 +5,14 @@
  * session cannot honor. Never render a setting that silently does nothing.
  */
 import { useEffect, useState } from 'react';
-import { checkForUpdate, installUpdate, reregisterHotkeys, type UpdateCheck } from '../api/bindings';
+import {
+  checkForUpdate,
+  getAppVersion,
+  installUpdate,
+  onUpdateAvailable,
+  reregisterHotkeys,
+  type UpdateCheck,
+} from '../api/bindings';
 import { useSettingsStore } from '../store/settings';
 import { useUiStore } from '../store/ui';
 import type { Hotkey, Keybindings, PanelMode, Theme } from '../api/types';
@@ -60,6 +67,11 @@ export function SettingsPanel(): JSX.Element | null {
   const [hints, setHints] = useState<Partial<Record<keyof Keybindings, string>>>({});
   const [checking, setChecking] = useState(false);
   const [update, setUpdate] = useState<UpdateCheck | null>(null);
+  // "What version am I on" is the first question in every bug report, so this is
+  // shown at the top unconditionally rather than buried below the fold.
+  const [version, setVersion] = useState<string | null>(null);
+  /** Set by the background startup check, independent of the Check now button. */
+  const [announced, setAnnounced] = useState<string | null>(null);
 
   const runCheck = async () => {
     setChecking(true);
@@ -100,6 +112,37 @@ export function SettingsPanel(): JSX.Element | null {
     }
     useUiStore.getState().toast('Shortcut updated');
   };
+
+  // A local call that cannot meaningfully fail, but a rejected promise here
+  // would blank the whole panel, so fall back to a label instead of nothing.
+  useEffect(() => {
+    let alive = true;
+    getAppVersion()
+      .then((v) => {
+        if (alive) setVersion(v);
+      })
+      .catch(() => {
+        if (alive) setVersion(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // `listen` resolves after a round-trip, so the component can unmount before we
+  // hold the unlisten fn — track that and tear down as soon as it arrives.
+  useEffect(() => {
+    let alive = true;
+    let unlisten: (() => void) | undefined;
+    void onUpdateAvailable((v) => setAnnounced(v)).then((fn) => {
+      if (alive) unlisten = fn;
+      else fn();
+    });
+    return () => {
+      alive = false;
+      unlisten?.();
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -173,16 +216,33 @@ export function SettingsPanel(): JSX.Element | null {
   return (
     <div className="bg-bg absolute inset-0 z-40 overflow-y-auto">
       <div className="border-border mx-auto w-full max-w-xl border-x px-4">
-        <div className="border-border flex items-center justify-between border-b py-3">
-          <h1 className="text-text text-lg font-semibold">Settings</h1>
+        <div className="border-border flex items-start justify-between border-b py-3">
+          <div className="min-w-0">
+            <h1 className="text-text text-lg font-semibold">Settings</h1>
+            <p className="text-muted text-xs">Quarry {version ?? '(version unknown)'}</p>
+          </div>
           <button
             type="button"
             onClick={closeSettings}
-            className="bg-surface-hover text-text rounded px-2 py-1 text-sm"
+            className="bg-surface-hover text-text shrink-0 rounded px-2 py-1 text-sm"
           >
             Close
           </button>
         </div>
+
+        {announced && (
+          // A waiting update is good news, not a fault — accent border, never danger.
+          <div className="border-accent bg-surface text-text mt-3 flex items-center justify-between gap-2 rounded border px-3 py-2 text-sm">
+            <span className="min-w-0">Quarry {announced} is available</span>
+            <button
+              type="button"
+              onClick={() => void runInstall()}
+              className="bg-surface-hover text-text shrink-0 rounded px-3 py-1 text-sm"
+            >
+              Install and restart
+            </button>
+          </div>
+        )}
 
         {capabilities.global_hotkey === false && (
           <div className="border-danger text-danger mt-3 rounded border px-3 py-2 text-sm">

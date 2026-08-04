@@ -7,7 +7,7 @@ use quarry_core::index::Index;
 use quarry_core::types::Settings;
 use quarry_core::vault::Vault;
 use std::sync::Mutex;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 /// The label of the single long-lived panel window, created hidden at startup.
 pub const PANEL_LABEL: &str = "panel";
@@ -143,7 +143,85 @@ pub fn init_panel(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         mark_shown_once();
     }
 
+    // Last, and off the startup thread: nothing above may ever wait on it.
+    spawn_startup_update_check(&app_handle);
+
     Ok(())
+}
+
+/// How long to wait after launch before asking the update endpoint anything.
+///
+/// Launch is the busiest moment this process has — vault reconcile, window
+/// setup, tray, hook registration — and an HTTP request competing with that
+/// buys nothing. Nobody needs to hear about an update in the first five
+/// seconds.
+const STARTUP_UPDATE_CHECK_DELAY: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Ask the update endpoint once, shortly after launch, and tell the
+/// frontend if something newer exists.
+///
+/// Fire-and-forget by design. The whole thing runs on a spawned task, so a slow
+/// or hung request cannot delay the panel — the hotkey opening in ~5ms is the
+/// product's core promise and it outranks knowing about a new release.
+///
+/// It only ever EMITS. Installing exits the app on Windows, and doing that
+/// unasked to someone mid-sentence is the behaviour this release exists to fix;
+/// the frontend decides what to do with `update-available`.
+pub fn spawn_startup_update_check(app: &tauri::AppHandle) {
+    // Read the switch first, on this thread, and drop the lock before anything
+    // async. With `check_for_updates` off this returns having touched no
+    // socket at all — that is the point of the setting, and a check that
+    // happened and was then discarded would not honour it.
+    let enabled = {
+        let state = app.state::<AppState>();
+        let settings = state.settings.lock().unwrap_or_else(|e| e.into_inner());
+        settings.check_for_updates
+    };
+    if !enabled {
+        return;
+    }
+
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        // Sleep on the blocking pool rather than tokio::time: this crate does
+        // not depend on tokio directly, and the delay is coarse enough that a
+        // parked thread costs nothing.
+        if tauri::async_runtime::spawn_blocking(|| std::thread::sleep(STARTUP_UPDATE_CHECK_DELAY))
+            .await
+            .is_err()
+        {
+            return;
+        }
+
+        // Reuses the command the frontend calls, so the version comparison and
+        // the pending-update cache exist in exactly one place: if the user acts
+        // on the toast, `install_update` already has the answer.
+        let report = match crate::commands::check_for_update(app.clone()).await {
+            Ok(report) => report,
+            // Only reached when the updater is not configured in this build.
+            Err(e) => {
+                eprintln!("startup: updater unavailable: {e}");
+                return;
+            }
+        };
+
+        // Offline, DNS failure, rate limit — all ordinary for a check the user
+        // did not ask for. Log it and stop: no toast, no dialog, no retry.
+        if let Some(e) = report.get("error").and_then(|v| v.as_str()) {
+            eprintln!("startup: update check failed: {e}");
+            return;
+        }
+        if report.get("available").and_then(|v| v.as_bool()) != Some(true) {
+            return;
+        }
+        let Some(version) = report.get("version").and_then(|v| v.as_str()) else {
+            return;
+        };
+
+        if let Err(e) = app.emit("update-available", version) {
+            eprintln!("startup: could not emit update-available: {e}");
+        }
+    });
 }
 
 /// Name of the marker file whose absence means "this install has never shown
