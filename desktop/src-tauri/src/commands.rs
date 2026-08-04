@@ -18,6 +18,7 @@ use quarry_core::{ops, reconcile, search, QuarryError};
 use tauri::Manager;
 use tauri::State;
 use tauri_plugin_opener::OpenerExt;
+use tauri_plugin_updater::UpdaterExt;
 
 type R<T> = Result<T, String>;
 
@@ -246,6 +247,104 @@ pub fn capture_screen(state: State<AppState>) -> R<String> {
         )
         .map_err(|e| e.to_string())?;
     state.with_vault(|v, _i| v.put_attachment(&png, "png").map_err(|e| e.to_string()))
+}
+
+// --- updates ---------------------------------------------------------------
+
+/// The update found by the last successful `check_for_update`, so `install_update`
+/// does not have to make a second round trip.
+///
+/// A module-local static rather than `app.manage(...)` because main.rs is
+/// orchestrator-owned and cannot gain a `manage` call. `Update` is
+/// `Send + Sync + Clone`, so a plain `Mutex` is enough — and the guard is always
+/// dropped before an `.await`, which is what keeps these command futures `Send`.
+fn pending_update() -> &'static std::sync::Mutex<Option<tauri_plugin_updater::Update>> {
+    static PENDING: std::sync::OnceLock<std::sync::Mutex<Option<tauri_plugin_updater::Update>>> =
+        std::sync::OnceLock::new();
+    PENDING.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+/// Ask the update endpoint whether a newer version exists. Does NOT install.
+///
+/// CONTRACT: the shape returned here is `UpdateCheck` in bindings.ts —
+/// `{ available, version, current, error }`.
+///
+/// This NEVER returns Err for a network failure. Being offline is an ordinary
+/// condition, and an Err makes the frontend raise a red error toast for it;
+/// reporting it in `error` instead lets the UI say "couldn't reach the update
+/// server" calmly. Err is reserved for something genuinely broken, e.g. the
+/// updater is not configured in this build.
+#[allow(dead_code)] // registered in main.rs by the orchestrator, not yet wired
+#[tauri::command]
+pub async fn check_for_update(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    let current = app.package_info().version.to_string();
+    let updater = app.updater().map_err(|e| e.to_string())?;
+
+    let result = match updater.check().await {
+        Ok(Some(update)) => {
+            let version = update.version.clone();
+            *pending_update().lock().unwrap_or_else(|e| e.into_inner()) = Some(update);
+            serde_json::json!({
+                "available": true,
+                "version": version,
+                "current": current,
+                "error": serde_json::Value::Null,
+            })
+        }
+        Ok(None) => {
+            // Already current: drop any stale pending update so a later
+            // install_update cannot act on a superseded answer.
+            *pending_update().lock().unwrap_or_else(|e| e.into_inner()) = None;
+            serde_json::json!({
+                "available": false,
+                "version": serde_json::Value::Null,
+                "current": current,
+                "error": serde_json::Value::Null,
+            })
+        }
+        Err(e) => serde_json::json!({
+            "available": false,
+            "version": serde_json::Value::Null,
+            "current": current,
+            "error": e.to_string(),
+        }),
+    };
+    Ok(result)
+}
+
+/// Download and install the pending update, then relaunch.
+#[allow(dead_code)] // registered in main.rs by the orchestrator, not yet wired
+#[tauri::command]
+pub async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
+    // Cloned, not taken: a download that fails halfway should still leave the
+    // update installable on a retry without another check.
+    let cached = {
+        let guard = pending_update().lock().unwrap_or_else(|e| e.into_inner());
+        guard.clone()
+    };
+
+    let update = match cached {
+        Some(update) => update,
+        None => app
+            .updater()
+            .map_err(|e| e.to_string())?
+            .check()
+            .await
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| "No update available".to_string())?,
+    };
+
+    update
+        .download_and_install(|_, _| {}, || {})
+        .await
+        .map_err(|e| e.to_string())?;
+
+    *pending_update().lock().unwrap_or_else(|e| e.into_inner()) = None;
+
+    // On Windows the running exe cannot be replaced in place, so the app must
+    // exit for the installer to swap it. restart() does the exit and relaunch,
+    // and never returns.
+    app.restart()
 }
 
 // --- window & shell --------------------------------------------------------

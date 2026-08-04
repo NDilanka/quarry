@@ -69,6 +69,8 @@ fn main() {
             commands::capture_selection,
             commands::put_attachment,
             commands::capture_screen,
+            commands::check_for_update,
+            commands::install_update,
             commands::set_panel_mode,
             commands::hide_panel,
             commands::reregister_hotkeys,

@@ -53,11 +53,18 @@ export function createComposerEditor(opts: ComposerEditorOptions): EditorView {
         // that is black-on-near-black, so the editor looks dead even when it
         // has focus and is accepting input. Combined with a collapsed height
         // that reads as "there is no input field at all".
+        //
+        // The height is set on BOTH `&` (.cm-editor) and `.cm-content`. A
+        // min-height on the content alone only guarantees the content box; the
+        // editor and scroller around it are free to size themselves from the
+        // document, so the field can still collapse. The visible box — border,
+        // background, rounding — lives on the host element in Composer.tsx.
         EditorView.theme({
           '&': {
             fontSize: '13px',
             color: 'var(--q-text)',
             backgroundColor: 'transparent',
+            minHeight: '70px',
           },
           // CM6 draws its own focus ring; the container shows focus instead.
           '&.cm-focused': { outline: 'none' },
@@ -66,11 +73,15 @@ export function createComposerEditor(opts: ComposerEditorOptions): EditorView {
             padding: '10px 12px',
             // Without a min-height an empty document is a ~20px sliver that is
             // near-impossible to click.
-            minHeight: '68px',
+            minHeight: '70px',
             caretColor: 'var(--q-accent)',
           },
           '.cm-scroller': {
             overflow: 'auto',
+            // Fills the editor's min-height, so a click in the empty space
+            // below the first line still lands on the content and moves the
+            // caret instead of hitting dead space.
+            flexGrow: 1,
             // Grows with the text, then scrolls rather than pushing the note
             // list off the top of a 760px panel.
             maxHeight: '180px',

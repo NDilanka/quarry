@@ -128,6 +128,34 @@ export const putAttachment = (bytes: Uint8Array, ext: string) =>
  */
 export const captureScreen = () => invoke<string>('capture_screen');
 
+/** Result of an explicit update check. */
+export interface UpdateCheck {
+  /** True when a newer version is available. */
+  available: boolean;
+  /** The available version, when one is. */
+  version: string | null;
+  /** The version currently running. */
+  current: string;
+  /** Populated when the check itself failed, e.g. offline. */
+  error: string | null;
+}
+
+/**
+ * Ask the update endpoint whether a newer version exists. Does NOT install.
+ * Never throws — a failed check returns `error` so the UI can say "couldn't
+ * reach the update server" rather than showing a broken button.
+ */
+export const checkForUpdate = () => invoke<UpdateCheck>('check_for_update');
+
+/**
+ * Download and install the pending update, then relaunch.
+ *
+ * The app MUST exit for the installer to replace its own files on Windows, so
+ * this closes the window. Warn the user before calling it — an app that
+ * vanishes mid-sentence with no explanation reads as a crash.
+ */
+export const installUpdate = () => invoke<void>('install_update');
+
 // ---------------------------------------------------------------------------
 // Window & shell
 // ---------------------------------------------------------------------------

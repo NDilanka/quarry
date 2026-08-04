@@ -5,7 +5,7 @@
  * session cannot honor. Never render a setting that silently does nothing.
  */
 import { useEffect, useState } from 'react';
-import { reregisterHotkeys } from '../api/bindings';
+import { checkForUpdate, installUpdate, reregisterHotkeys, type UpdateCheck } from '../api/bindings';
 import { useSettingsStore } from '../store/settings';
 import { useUiStore } from '../store/ui';
 import type { Hotkey, Keybindings, PanelMode, Theme } from '../api/types';
@@ -58,6 +58,29 @@ export function SettingsPanel(): JSX.Element | null {
 
   const [recording, setRecording] = useState<keyof Keybindings | null>(null);
   const [hints, setHints] = useState<Partial<Record<keyof Keybindings, string>>>({});
+  const [checking, setChecking] = useState(false);
+  const [update, setUpdate] = useState<UpdateCheck | null>(null);
+
+  const runCheck = async () => {
+    setChecking(true);
+    try {
+      // checkForUpdate never throws: a failed check comes back as `error`.
+      setUpdate(await checkForUpdate());
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  // The app has to exit for the installer to replace its own files on Windows.
+  // A window that vanishes with no warning reads as a crash, so ask first.
+  const runInstall = async () => {
+    if (!window.confirm('Quarry will close, update, and reopen. Continue?')) return;
+    try {
+      await installUpdate();
+    } catch (err) {
+      useUiStore.getState().toast(String(err), 'error');
+    }
+  };
 
   const saveBinding = async (field: keyof Keybindings, hotkey: Hotkey) => {
     const current = useSettingsStore.getState().settings;
@@ -318,6 +341,37 @@ export function SettingsPanel(): JSX.Element | null {
             />
             <span className="text-text text-sm">Check for updates</span>
           </label>
+
+          <div className="mt-3 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void runCheck()}
+              disabled={checking}
+              className="bg-surface-hover text-text rounded px-3 py-1 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {checking ? 'Checking…' : 'Check now'}
+            </button>
+            {update?.available && (
+              <button
+                type="button"
+                onClick={() => void runInstall()}
+                className="bg-surface-hover text-accent rounded px-3 py-1 text-sm"
+              >
+                Install and restart
+              </button>
+            )}
+          </div>
+          {update && (
+            // Being offline is ordinary, not something the user must act on, so
+            // a failed check is muted text and never the danger colour.
+            <p className="text-muted mt-2 text-xs">
+              {update.error !== null
+                ? "Couldn't reach the update server."
+                : update.available
+                  ? `Version ${update.version} is available`
+                  : `You're on the latest version (${update.current}).`}
+            </p>
+          )}
         </section>
 
         <div className="border-border border-t py-3">

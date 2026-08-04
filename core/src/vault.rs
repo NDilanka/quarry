@@ -45,7 +45,7 @@ pub struct VaultScan {
 
 impl Vault {
     /// Open an existing vault. Errors if `root` is missing, is not a directory,
-    /// or has no `.quarry/vault.json`.
+    /// is Quarry's own `.quarry` metadata folder, or has no `.quarry/vault.json`.
     pub fn open(root: impl AsRef<Path>) -> Result<Self> {
         let root = root.as_ref().to_path_buf();
         if !root.exists() {
@@ -60,6 +60,7 @@ impl Vault {
                 reason: "not a directory".to_string(),
             });
         }
+        reject_metadata_folder(&root)?;
         let meta_path = root.join(".quarry").join("vault.json");
         if !meta_path.is_file() {
             return Err(QuarryError::InvalidVault {
@@ -73,8 +74,12 @@ impl Vault {
     /// Create `notes/`, `attachments/`, `.quarry/`, and write `vault.json` ONCE.
     /// Idempotent: opening an already-initialized vault must not rewrite
     /// `vault.json` — rewriting it in a synced folder guarantees conflicts.
+    ///
+    /// Refuses to create anything inside a `.quarry` metadata folder; see
+    /// [`reject_metadata_folder`].
     pub fn init(root: impl AsRef<Path>) -> Result<Self> {
         let root = root.as_ref().to_path_buf();
+        reject_metadata_folder(&root)?;
         for dir in ["notes", "attachments", ".quarry", ".quarry/archive"] {
             let d = root.join(dir);
             fs::create_dir_all(&d).map_err(|e| QuarryError::io(&d, e))?;
@@ -329,6 +334,36 @@ impl Vault {
         out.conflicts.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
         Ok(out)
     }
+}
+
+/// Refuse a path that is Quarry's own metadata folder rather than a vault root.
+///
+/// The folder picker shows `.quarry` as an ordinary directory. A user who picks
+/// it gets a SECOND vault created inside the first one's metadata, and their
+/// real notes silently disappear from the app. So reject, and name the folder
+/// they should have picked — never silently redirect to the parent, because
+/// quietly using a folder other than the one they chose is its own surprise.
+///
+/// The shapes are distinguishable: a vault root holds `.quarry/vault.json` one
+/// level down, a metadata folder holds `vault.json` directly.
+fn reject_metadata_folder(root: &Path) -> Result<()> {
+    let named_quarry = root.file_name().is_some_and(|n| n == ".quarry");
+    let holds_vault_json = root.join("vault.json").is_file();
+    if !named_quarry && !holds_vault_json {
+        return Ok(());
+    }
+    let parent = root
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .map(|p| p.display().to_string())
+        .unwrap_or_else(|| "the folder that contains it".to_string());
+    Err(QuarryError::InvalidVault {
+        path: root.to_path_buf(),
+        reason: format!(
+            "{} is Quarry's own metadata folder. Choose its parent instead: {parent}",
+            root.display()
+        ),
+    })
 }
 
 /// True if this filename looks like a sync-client conflict artifact.

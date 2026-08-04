@@ -6,7 +6,7 @@
 
 use quarry_core::types::{Hotkey, NoteKind, PanelMode};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
-use tauri::tray::TrayIconBuilder;
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Emitter, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
@@ -52,6 +52,20 @@ pub fn install(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                 app.exit(0)
             }
             other => eprintln!("tray: unknown menu event: {other}"),
+        })
+        // Left-click the icon to toggle the panel: the discoverable gesture
+        // people already expect from a tray app. Windows and macOS only —
+        // Linux emits no mouse events, which is why the menu above stays the
+        // one path that works everywhere.
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                toggle_panel(tray.app_handle());
+            }
         })
         .build(app)?;
 

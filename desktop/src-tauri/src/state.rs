@@ -116,12 +116,66 @@ pub fn init_panel(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
     // Deliberately left HIDDEN and untouched here: tauri.conf.json creates it
     // `visible: false`, and the hotkey path later just show()s and focuses it.
+    // The only exception is the first-run case handled at the end of this fn.
 
     // Reopen the vault the user chose last time, if any. A failure here is not
     // fatal, so this never blocks startup.
-    reopen_last_vault(&app.handle().clone());
+    let app_handle = app.handle().clone();
+    reopen_last_vault(&app_handle);
+
+    // A tray-only app that shows nothing on launch reads as broken to someone
+    // who has never seen it before, and there is no UI left to explain the
+    // tray. So show the panel on the first launch of this install, and any
+    // time there is still no vault — without a folder the app cannot do
+    // anything, and the panel is the only place to choose one. Every other
+    // launch keeps the hidden pre-warmed window the hotkey depends on.
+    let no_vault = {
+        let settings = state.settings.lock().unwrap_or_else(|e| e.into_inner());
+        settings.vault_path.is_none()
+    };
+    let first_run = is_first_run();
+    if no_vault || first_run {
+        if let Err(e) = crate::tray::show_panel(&app_handle) {
+            eprintln!("startup: could not show panel on first run: {e}");
+        }
+    }
+    if first_run {
+        mark_shown_once();
+    }
 
     Ok(())
+}
+
+/// Name of the marker file whose absence means "this install has never shown
+/// its window", so the very first launch can prove itself to the user.
+const SHOWN_ONCE_MARKER: &str = ".shown-once";
+
+/// True when the marker is absent, i.e. this is the first launch of this
+/// install. An unreadable app-data dir is treated as "not first run": showing
+/// the panel every launch is worse than never showing it once.
+fn is_first_run() -> bool {
+    match quarry_core::config::app_data_dir() {
+        Ok(dir) => !dir.join(SHOWN_ONCE_MARKER).exists(),
+        Err(e) => {
+            eprintln!("startup: could not locate app data dir: {e}");
+            false
+        }
+    }
+}
+
+/// Record that the panel has been shown once. Non-fatal: the worst case is
+/// that the next launch shows the panel again.
+fn mark_shown_once() {
+    let dir = match quarry_core::config::app_data_dir() {
+        Ok(dir) => dir,
+        Err(e) => {
+            eprintln!("startup: could not locate app data dir: {e}");
+            return;
+        }
+    };
+    if let Err(e) = std::fs::write(dir.join(SHOWN_ONCE_MARKER), b"") {
+        eprintln!("startup: could not write first-run marker: {e}");
+    }
 }
 
 /// Reopen the vault the user chose last time, if any.

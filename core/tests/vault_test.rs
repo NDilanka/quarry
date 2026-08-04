@@ -63,6 +63,79 @@ fn init_is_idempotent_keeps_vault_id() {
 }
 
 #[test]
+fn init_rejects_dot_quarry_directory_and_names_the_parent() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault_root = dir.path().join("Quarry");
+    let meta_dir = vault_root.join(".quarry");
+    fs::create_dir_all(&meta_dir).unwrap();
+
+    let err = Vault::init(&meta_dir).unwrap_err();
+    assert!(matches!(err, QuarryError::InvalidVault { .. }));
+    let msg = err.to_string();
+    assert!(
+        msg.contains("metadata folder"),
+        "message should say what went wrong: {msg}"
+    );
+    assert!(
+        msg.contains(&vault_root.display().to_string()),
+        "message should name the parent to pick instead: {msg}"
+    );
+    // Nothing was created inside the metadata folder.
+    assert!(!meta_dir.join("notes").exists());
+    assert!(!meta_dir.join("attachments").exists());
+    assert!(!meta_dir.join(".quarry").exists());
+}
+
+#[test]
+fn init_rejects_directory_holding_top_level_vault_json() {
+    let dir = tempfile::tempdir().unwrap();
+    let meta_dir = dir.path().join("metadata");
+    fs::create_dir_all(&meta_dir).unwrap();
+    fs::write(meta_dir.join("vault.json"), b"{}").unwrap();
+
+    let err = Vault::init(&meta_dir).unwrap_err();
+    assert!(matches!(err, QuarryError::InvalidVault { .. }));
+    assert!(!meta_dir.join("notes").exists());
+}
+
+#[test]
+fn init_still_succeeds_on_a_normal_empty_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("Quarry");
+    fs::create_dir_all(&root).unwrap();
+    let vault = Vault::init(&root).unwrap();
+    assert_eq!(vault.root, root);
+    assert!(root.join(".quarry/vault.json").is_file());
+}
+
+#[test]
+fn init_on_existing_vault_is_not_tripped_by_nested_vault_json() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let id1 = Vault::init(root).unwrap().meta().unwrap().vault_id;
+    // The vault root now holds `.quarry/vault.json` (nested), NOT a top-level
+    // `vault.json` — the guard must not confuse the two.
+    assert!(root.join(".quarry/vault.json").is_file());
+    assert!(!root.join("vault.json").exists());
+    let id2 = Vault::init(root).unwrap().meta().unwrap().vault_id;
+    assert_eq!(id1, id2);
+}
+
+#[test]
+fn open_rejects_dot_quarry_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault_root = dir.path().join("Quarry");
+    Vault::init(&vault_root).unwrap();
+    let meta_dir = vault_root.join(".quarry");
+
+    let err = Vault::open(&meta_dir).unwrap_err();
+    assert!(matches!(err, QuarryError::InvalidVault { .. }));
+    let msg = err.to_string();
+    assert!(msg.contains("metadata folder"), "{msg}");
+    assert!(msg.contains(&vault_root.display().to_string()), "{msg}");
+}
+
+#[test]
 fn open_fails_when_root_missing() {
     let dir = tempfile::tempdir().unwrap();
     let missing = dir.path().join("no-such-vault");

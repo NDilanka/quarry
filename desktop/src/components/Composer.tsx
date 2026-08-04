@@ -57,8 +57,14 @@ export function Composer(): JSX.Element {
     };
   }, []);
 
+  // Focus on first mount. `onFocusChanged` only fires on a focus TRANSITION, so
+  // when the window already had focus as the panel mounted it never fires and
+  // the caret never lands anywhere. The rAF retry covers the first frame, where
+  // the host is still being laid out and CM can lose the focus call.
   useEffect(() => {
     viewRef.current?.focus();
+    const raf = requestAnimationFrame(() => viewRef.current?.focus());
+    return () => cancelAnimationFrame(raf);
   }, []);
 
   useEffect(() => {
@@ -85,7 +91,7 @@ export function Composer(): JSX.Element {
     // only hit target is the text itself, and an empty document is a thin
     // strip — the user has to hunt for a caret that is not there yet.
     <div
-      className="border-border bg-surface border-t focus-within:border-accent cursor-text"
+      className="bg-surface cursor-text px-3 pb-2 pt-2.5"
       onMouseDown={(e) => {
         // Only when the click did not land on the editor already, so a click
         // that positions the caret is not overridden and sent to the end.
@@ -95,8 +101,18 @@ export function Composer(): JSX.Element {
         }
       }}
     >
-      <div ref={hostRef} />
-      <div className="text-muted flex items-center justify-between px-3 pb-1.5 text-xs">
+      {/*
+        The box, not the text, is what tells a first-time user "type here". The
+        host div carries the field affordance itself — its own background one
+        step off the surrounding `bg-surface`, a real border, and a min-height —
+        because a transparent, borderless editor sitting on the panel is
+        invisible no matter how tall it is.
+      */}
+      <div
+        ref={hostRef}
+        className="bg-bg border-border focus-within:border-accent min-h-[72px] w-full rounded-md border transition-colors"
+      />
+      <div className="text-muted mt-1.5 flex items-center justify-between text-xs">
         <span>{modifier}+Enter to save</span>
         <span className="opacity-70">Esc to clear</span>
       </div>
