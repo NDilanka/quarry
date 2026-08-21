@@ -14,7 +14,7 @@
         "-ExecutionPolicy",
         "Bypass",
         "-File",
-        "D:/dev/Apps/New folder/scripts/ui/_fixture-window.ps1",
+        "D:/dev/Apps/qurry/scripts/ui/_fixture-window.ps1",
         "-TopMost",
         "-ToolWindow",
         "-NoActivate",
@@ -79,7 +79,7 @@
         "-ExecutionPolicy",
         "Bypass",
         "-File",
-        "D:/dev/Apps/New folder/scripts/ui/_fixture-window.ps1",
+        "D:/dev/Apps/qurry/scripts/ui/_fixture-window.ps1",
         "-Seconds",
         "20"
       ],

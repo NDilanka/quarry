@@ -3,7 +3,8 @@
  * component must stay cheap: no layout reads, no timers, no date library.
  *
  * Geometry from COPPER-THEME.md §3:
- * - Card: 332 px wide, rounded-card (15 px), bg-card/75, NO border, NO shadow.
+ * - Card: 332 px wide, rounded-card (15 px), bg-card (solid — never bg-card/<alpha>),
+ *   NO border, NO shadow.
  * - Padding: 12 px left/right (px-3), 8 px top/bottom (py-2).
  * - Circle: Ø16, stroke 1.5 px, at x=12 y=10 from card top-left.
  * - Circle → text gap: text left inset = 34 px from card edge
