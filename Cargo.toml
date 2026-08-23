@@ -4,7 +4,7 @@ members = ["core"]
 # "cli" joins the workspace in Wave 7 (P5) — it is the Wayland hotkey fallback.
 
 [workspace.package]
-version = "0.1.3"
+version = "0.1.4"
 edition = "2021"
 rust-version = "1.82"
 license = "MIT"
