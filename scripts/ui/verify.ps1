@@ -182,6 +182,14 @@ foreach ($step in $spec.steps) {
         }
         if ($h -eq [IntPtr]::Zero) { throw "process $procId never created a window" }
 
+        # A background caller's SetForegroundWindow is refused by the
+        # foreground lock (the call "succeeds" but nothing changes).
+        # Synthesizing a bare ALT press/release first makes the system treat
+        # the next SetForegroundWindow as user-initiated — the classic
+        # workaround — without disturbing either window.
+        [Win32Input]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
+        [Win32Input]::keybd_event(0x12, 0, [Win32Input]::KEYUP, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 60
         [void][Win32Input]::SetForegroundWindow($h)
         Start-Sleep -Milliseconds 400
         $entry.focused = @{ pid = $procId; process = $proc.ProcessName }
