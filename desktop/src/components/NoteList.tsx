@@ -96,6 +96,20 @@ export function NoteList(): JSX.Element {
     }
   }, [hits, editingId]);
 
+  // Auto-scroll to the newest note after a save. The store's `justCreatedId`
+  // is set by create() and cleared here; without this the virtualizer keeps
+  // the old scroll offset and the new card renders off-screen above.
+  const justCreatedId = useNotesStore((s) => s.justCreatedId);
+  useEffect(() => {
+    if (justCreatedId == null) return;
+    const hitIndex = hits.findIndex((h) => h.id === justCreatedId);
+    if (hitIndex >= 0) {
+      parentRef.current?.scrollTo({ top: 0 });
+      setFocusedIndex(hitIndex);
+    }
+    useNotesStore.setState({ justCreatedId: null });
+  }, [justCreatedId, hits]);
+
   const beginEdit = useCallback(async (id: string) => {
     try {
       const note = await getNote(id);

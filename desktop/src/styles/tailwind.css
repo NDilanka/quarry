@@ -117,14 +117,19 @@ body {
   -webkit-app-region: no-drag;
 }
 
+/* Overlay-style scrollbar (reference design): the list stays visually
+ * symmetric because no gutter is reserved and the thumb only appears while
+ * actually scrolling, then fades out. */
 ::-webkit-scrollbar {
-  width: 10px;
+  width: 8px;
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 4px;
+}
+:hover::-webkit-scrollbar-thumb {
   background: rgb(var(--q-text-rgb) / 0.18);
-  border: 2px solid transparent;
-  background-clip: padding-box;
-  border-radius: 5px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;

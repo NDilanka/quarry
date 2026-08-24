@@ -125,6 +125,18 @@ export const captureSelection = () => invoke<Note>('capture_selection');
 export const putAttachment = (bytes: Uint8Array, ext: string) =>
   invoke<string>('put_attachment', { bytes: Array.from(bytes), ext });
 
+/** Create a note that carries image attachments (vault-relative paths). */
+export const createNoteWithAttachments = (
+  body: string,
+  section: string,
+  attachments: string[],
+  kind: NoteKind = 'note',
+  source: Provenance = {},
+) => invoke<Note>('create_note_with_attachments', { body, section, kind, source, attachments });
+
+/** Read one vault attachment as raw bytes, for <img> rendering. */
+export const readAttachment = (path: string) => invoke<number[]>('read_attachment', { path });
+
 /**
  * Capture the primary monitor and store it as an attachment. Returns the
  * vault-relative path.

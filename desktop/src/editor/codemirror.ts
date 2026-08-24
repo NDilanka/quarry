@@ -25,7 +25,7 @@ export function createComposerEditor(opts: ComposerEditorOptions): EditorView {
       extensions: [
         history(),
         markdown(),
-        placeholder('Capture a thought, or type your next prompt...'),
+        placeholder('Add a note, type a prompt, or describe a task'),
         EditorView.lineWrapping,
         keymap.of([
           {

@@ -12,11 +12,54 @@
  * - Circle vertically centred on the FIRST LINE of text (text-body 13px/18px:
  *   line centre ≈ 8 + 9 = 17 px; circle centre = 10 + 8 = 18 px, within ±1 px).
  */
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useRef } from 'react';
 import type { DragEvent, KeyboardEvent, MouseEvent } from 'react';
-import { openDeeplink } from '../api/bindings';
+import { useEffect, useState } from 'react';
+import { openDeeplink, readAttachment } from '../api/bindings';
 import type { SearchHit } from '../api/types';
 import { useNotesStore } from '../store/notes';
+
+/** Cache of vault-relative attachment path -> object URL. Survives across
+ * cards and refreshes so a thumbnail is fetched from disk only once. */
+const thumbCache = new Map<string, string>();
+
+/**
+ * One image attachment rendered as a small rounded thumbnail above the note
+ * text (reference layout). Bytes come from read_attachment and are turned
+ * into an object URL cached for the session.
+ */
+export function AttachmentThumb({ relPath }: { relPath: string }): JSX.Element {
+  const [url, setUrl] = useState<string | null>(thumbCache.get(relPath) ?? null);
+
+  useEffect(() => {
+    if (url != null) return;
+    let alive = true;
+    void readAttachment(relPath)
+      .then((bytes) => {
+        if (!alive) return;
+        const ext = relPath.split('.').pop()?.toLowerCase() ?? 'png';
+        const mime = ext === 'jpg' ? 'image/jpeg' : `image/${ext}`;
+        const blob = new Blob([new Uint8Array(bytes)], { type: mime });
+        const objUrl = URL.createObjectURL(blob);
+        thumbCache.set(relPath, objUrl);
+        setUrl(objUrl);
+      })
+      .catch(() => {
+        /* missing file: leave the slot empty rather than error-toast */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [relPath, url]);
+
+  return (
+    <span className="block h-11 w-14 overflow-hidden rounded-md bg-panel">
+      {url != null && (
+        <img src={url} alt="" className="h-full w-full object-cover" draggable={false} />
+      )}
+    </span>
+  );
+}
 
 export interface NoteCardProps {
   hit: SearchHit;
@@ -237,6 +280,13 @@ export const NoteCard = memo(function NoteCard({
       {/* Content area — text left inset = 34px from card edge */}
       <div className="flex items-start pl-[22px]">
         <div className="min-w-0 flex-1">
+          {hit.attachments.length > 0 && (
+            <div className="mb-1.5 flex flex-wrap gap-1.5">
+              {hit.attachments.slice(0, 4).map((rel) => (
+                <AttachmentThumb key={rel} relPath={rel} />
+              ))}
+            </div>
+          )}
           <p
             className={[
               'line-clamp-3 text-body text-text',
@@ -259,26 +309,6 @@ export const NoteCard = memo(function NoteCard({
             </div>
           )}
         </div>
-
-        {hit.attachments.length > 0 && (
-          <span
-            className="mt-1 shrink-0 text-secondary"
-            title={`${hit.attachments.length} attachment${hit.attachments.length === 1 ? '' : 's'}`}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="h-3.5 w-3.5"
-              aria-hidden="true"
-            >
-              <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
-            </svg>
-          </span>
-        )}
       </div>
 
       {/* Meta row: source app, time, open-source link */}

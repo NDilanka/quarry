@@ -10,6 +10,7 @@ import { create } from 'zustand';
 import {
   archiveNote,
   createNote,
+  createNoteWithAttachments,
   exportNotes,
   listSections,
   listTags,
@@ -38,11 +39,14 @@ export interface NotesState {
   refresh: () => Promise<void>;
   setQuery: (patch: Partial<Query>) => Promise<void>;
 
+  /** Id of the note just created (drives auto-scroll); null when consumed. */
+  justCreatedId: NoteId | null;
+
   toggleSelected: (id: NoteId) => void;
   clearSelected: () => void;
   selectOnly: (id: NoteId) => void;
 
-  create: (body: string) => Promise<void>;
+  create: (body: string, attachments?: string[]) => Promise<void>;
   updateBody: (id: NoteId, body: string) => Promise<void>;
   setDone: (id: NoteId, value: boolean) => Promise<void>;
   setPinned: (id: NoteId, value: boolean) => Promise<void>;
@@ -55,6 +59,7 @@ export interface NotesState {
 
 export const useNotesStore = create<NotesState>((set, get) => ({
   hits: [],
+  justCreatedId: null,
   query: { sort: 'manual', done: 'include', limit: 500, offset: 0, tags: [] },
   selected: new Set<NoteId>(),
   loading: false,
@@ -101,11 +106,15 @@ export const useNotesStore = create<NotesState>((set, get) => ({
 
   selectOnly: (id) => set({ selected: new Set<NoteId>([id]) }),
 
-  create: async (body) => {
+  create: async (body, attachments) => {
     const section =
       useSettingsStore.getState().settings?.active_section ?? 'inbox';
     try {
-      await createNote(body, section, 'note', {});
+      const note =
+        attachments && attachments.length > 0
+          ? await createNoteWithAttachments(body, section, attachments)
+          : await createNote(body, section, 'note', {});
+      set({ justCreatedId: note.frontmatter.id });
       await get().refresh();
     } catch (e) {
       const message = String(e);
