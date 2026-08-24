@@ -4,7 +4,7 @@
 //! benchmark in `tests/integration_test.rs` is a CI gate.
 
 use crate::index::Index;
-use crate::types::{DoneFilter, NoteKind, Provenance, Query, SearchHit, SortBy};
+use crate::types::{DoneFilter, NoteId, NoteKind, Provenance, Query, SearchHit, SortBy};
 use crate::Result;
 use rusqlite::params_from_iter;
 use std::collections::HashMap;
@@ -73,6 +73,14 @@ pub fn search(_index: &Index, _query: &Query) -> Result<Vec<SearchHit>> {
         .collect::<rusqlite::Result<Vec<_>>>()?;
 
     fill_tags(_index, &mut hits)?;
+
+    // Attachment paths for the whole page in one query, so cards can render
+    // image thumbnails without a filesystem round-trip per row.
+    let ids: Vec<NoteId> = hits.iter().map(|h| h.id.clone()).collect();
+    let att = _index.attachments_map(&ids)?;
+    for hit in hits.iter_mut() {
+        hit.attachments = att.get(&hit.id).cloned().unwrap_or_default();
+    }
 
     Ok(hits)
 }

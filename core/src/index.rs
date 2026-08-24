@@ -9,6 +9,7 @@ use crate::error::QuarryError;
 use crate::types::{Note, NoteId, NoteKind, Provenance};
 use crate::Result;
 use rusqlite::OptionalExtension;
+use std::collections::HashMap;
 use std::path::Path;
 
 /// Applied to every connection on open.
@@ -57,6 +58,14 @@ CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
 );
 
 CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+
+-- note_id -> JSON array of vault-relative attachment paths. The count lives on
+-- notes.n_attachments; the paths live here so list results can render image
+-- thumbnails without a filesystem round-trip per row.
+CREATE TABLE IF NOT EXISTS attachments (
+  note_id TEXT PRIMARY KEY,
+  paths   TEXT NOT NULL
+);
 "#;
 
 /// An open index connection. Owned by the Rust core; the frontend never sees SQL.
@@ -199,6 +208,10 @@ impl Index {
             )?;
         }
         tx.execute("DELETE FROM notes WHERE id = ?1", rusqlite::params![_id])?;
+        tx.execute(
+            "DELETE FROM attachments WHERE note_id = ?1",
+            rusqlite::params![_id],
+        )?;
         tx.commit()?;
         Ok(())
     }
@@ -218,6 +231,56 @@ impl Index {
         Ok(())
     }
 
+    /// Persist the attachment path list for a note (replaces any prior list).
+    pub fn set_attachments(
+        &mut self,
+        _id: &NoteId,
+        paths: &[String],
+    ) -> Result<()> {
+        let json = serde_json::to_string(paths).map_err(crate::QuarryError::Json)?;
+        let tx = self.conn.transaction()?;
+        tx.execute(
+            "INSERT INTO attachments (note_id, paths) VALUES (?1, ?2) \
+             ON CONFLICT(note_id) DO UPDATE SET paths=excluded.paths",
+            rusqlite::params![_id, json],
+        )?;
+        // Keep the denormalised count in sync for cheap list rendering.
+        tx.execute(
+            "UPDATE notes SET n_attachments = ?1 WHERE id = ?2",
+            rusqlite::params![paths.len() as i64, _id],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Attachment paths for many notes at once: note_id -> [vault-relative
+    /// paths]. Notes without attachments are absent from the map.
+    pub fn attachments_map(&self, ids: &[NoteId]) -> Result<HashMap<NoteId, Vec<String>>> {
+        if ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let placeholders = vec!["?"; ids.len()].join(", ");
+        let sql = format!(
+            "SELECT note_id, paths FROM attachments WHERE note_id IN ({placeholders})"
+        );
+        let mut stmt = self.conn.prepare(&sql)?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(ids.iter()), |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?;
+        let mut out = HashMap::new();
+        for row in rows {
+            let (id, json): (String, String) = row?;
+            let paths: Vec<String> =
+                serde_json::from_str::<Vec<String>>(&json)
+                    .map_err(|_e| crate::QuarryError::MalformedNote {
+                        path: std::path::PathBuf::from(&id),
+                        reason: "bad attachment JSON".into(),
+                    })?;
+            out.insert(id, paths);
+        }
+        Ok(out)
+    }
+
     pub fn get(&self, _id: &NoteId) -> Result<Option<crate::types::SearchHit>> {
         let row = self
             .conn
@@ -225,7 +288,7 @@ impl Index {
                 "SELECT id, rel_path, created, updated, section, pinned, done, ord, kind, \
                  source_app, source_title, source_url, body \
                  FROM notes WHERE id = ?1",
-                rusqlite::params![_id],
+                 rusqlite::params![_id],
                 |row| {
                     Ok((
                         row.get::<_, String>(0)?,

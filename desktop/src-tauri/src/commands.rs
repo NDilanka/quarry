@@ -233,6 +233,42 @@ pub fn put_attachment(_state: State<AppState>, _bytes: Vec<u8>, _ext: String) ->
     _state.with_vault(|v, _i| v.put_attachment(&_bytes, &_ext).map_err(|e| e.to_string()))
 }
 
+/// Create a note carrying image attachments. `attachments` are vault-relative
+/// paths produced earlier by `put_attachment`. Paths land in the note's
+/// frontmatter AND the index side-table so list results can show thumbnails.
+#[tauri::command]
+pub fn create_note_with_attachments(
+    _state: State<AppState>,
+    _body: String,
+    _section: String,
+    _kind: NoteKind,
+    _source: Provenance,
+    _attachments: Vec<String>,
+) -> R<Note> {
+    _state.with_vault(|v, i| {
+        ops::create_with_attachments(
+            v,
+            i,
+            &_body,
+            &_section,
+            _kind,
+            _source,
+            &_attachments,
+        )
+        .map_err(|e| e.to_string())
+    })
+}
+
+/// Read one vault attachment as raw bytes (for <img> rendering in the UI).
+/// Path must be a vault-relative path under `attachments/`.
+#[tauri::command]
+pub fn read_attachment(_state: State<AppState>, _path: String) -> R<Vec<u8>> {
+    _state.with_vault(|v, _i| {
+        let abs = v.abs(&_path).map_err(|e| e.to_string())?;
+        std::fs::read(&abs).map_err(|e| e.to_string())
+    })
+}
+
 /// Capture the primary monitor and store it as a vault attachment.
 /// Returns the vault-relative path, e.g. attachments/2026/08/<blake3>.png
 #[allow(dead_code)] // registered in main.rs by the orchestrator, not yet wired

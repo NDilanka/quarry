@@ -133,7 +133,7 @@ pub struct VaultMeta {
 }
 
 /// The current on-disk schema version. Bump only with a migration.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// A file that a sync client produced when two devices edited the same note.
 /// Surfaced in the Conflicts view; never indexed as an ordinary new note.

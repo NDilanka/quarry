@@ -55,6 +55,8 @@ fn main() {
             commands::count_notes,
             commands::get_note,
             commands::create_note,
+            commands::create_note_with_attachments,
+            commands::read_attachment,
             commands::update_note_body,
             commands::set_done,
             commands::set_pinned,

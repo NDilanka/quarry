@@ -50,6 +50,38 @@ pub fn create(
     Ok(note)
 }
 
+/// Create a note that carries image attachments. Each path must already exist
+/// under the vault's `attachments/` (the frontend stores bytes via
+/// `put_attachment` before calling this). The paths are persisted in the note
+/// frontmatter (source of truth, survives re-index); the index carries a count
+/// plus a JSON side-table keyed by note id so list results can render
+/// thumbnails without touching the filesystem per row.
+pub fn create_with_attachments(
+    vault: &Vault,
+    index: &mut Index,
+    body: &str,
+    section: &str,
+    kind: NoteKind,
+    source: Provenance,
+    attachments: &[String],
+) -> Result<Note> {
+    for rel in attachments {
+        // Fail fast on paths that escape the vault or do not exist.
+        vault.abs(rel)?;
+    }
+    let mut note = create(vault, index, body, section, kind, source)?;
+    if attachments.is_empty() {
+        return Ok(note);
+    }
+    note.frontmatter.attachments = attachments.to_vec();
+    // Rewrite through the stamped path so mtime/size stay consistent.
+    let stamp = vault.stamp(&note.rel_path)?;
+    vault.write_note(&note, stamp)?;
+    index.upsert(&note, stamp.mtime_ms, stamp.size)?;
+    index.set_attachments(&note.frontmatter.id, attachments)?;
+    Ok(note)
+}
+
 /// Replace a note's body. Bumps `updated`, re-extracts inline tags, and
 /// re-indexes. Uses the safe stamped write, so a concurrent sync-client change
 /// surfaces as [`crate::QuarryError::WriteConflict`] instead of data loss.
