@@ -3533,7 +3533,7 @@ dependencies = [
 
 [[package]]
 name = "quarry-core"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "blake3",
  "chrono",
@@ -3551,7 +3551,7 @@ dependencies = [
 
 [[package]]
 name = "quarry-desktop"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "quarry-core",
  "serde",
