@@ -126,6 +126,25 @@ pub fn init_panel(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     // Smooth corners won. `set_backdrop` and `set_rounded_region` remain
     // implemented in platform/ for whenever this trade-off is revisited.
 
+    // The visible edge is produced by BOTH layers, and each needs its own
+    // mechanism:
+    //
+    // 1. CSS `border-radius` + `clip-path` (App.tsx) paints and clips the
+    //    webview content — anti-aliased, theme-correct.
+    // 2. DWM still treats the window as an ordinary rectangular window: it
+    //    rounds the WINDOW RECT at its own fixed 8px, draws its 1px frame and
+    //    its square shadow along that rect. On dark wallpapers this reads as a
+    //    grey wedge in the bottom cutouts — "sharp corners" reported on the
+    //    real install. So DWM must be told DONOTROUND and the window must be
+    //    clipped to the same 32px shape. set_rounded_region does exactly that
+    //    (it was retained for this moment); its GDI-region stair-step concern
+    //    only mattered when the region ALONE carried the curve. With the CSS
+    //    arc painting the visible edge and the region merely clipping what is
+    //    behind it, the stair-step sits outside the painted pixels.
+    if let Err(e) = platform.set_rounded_region(&window, 32.0) {
+        eprintln!("startup: could not clip window to rounded region: {e}");
+    }
+
     // Deliberately left HIDDEN and untouched here: tauri.conf.json creates it
     // `visible: false`, and the hotkey path later just show()s and focuses it.
     // The only exception is the first-run case handled at the end of this fn.

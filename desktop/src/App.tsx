@@ -80,9 +80,17 @@ export default function App() {
     // The OS window is transparent with no decorations, so the panel's rounded
     // corners, fill and drop shadow are all drawn in CSS. overflow-hidden is
     // required or the note list's square corners punch through the 32px radius.
+    // overflow-hidden alone is not sufficient on WebView2: a GPU-composited
+    // child (the virtualized list) can escape border-radius clipping and paint
+    // square corners anyway. clip-path rounds the same shape at the composite
+    // level, which composited children cannot escape. Both stay: radius paints
+    // the fill, clip-path guarantees the cutout.
     // The panel is fully opaque because with no acrylic backdrop, transparency
     // shows the raw desktop, making windows behind legible and distracting.
-    <div className="relative flex h-full flex-col overflow-hidden rounded-panel bg-panel shadow-panel">
+    <div
+      className="relative flex h-full flex-col overflow-hidden rounded-panel bg-panel shadow-panel"
+      style={{ clipPath: 'inset(0 round 32px)' }}
+    >
       <div className="drag-region flex items-center gap-2 px-[14px] pb-[13px] pt-[14px]">
         <div className="no-drag min-w-0 flex-1">
           <SearchBar />
