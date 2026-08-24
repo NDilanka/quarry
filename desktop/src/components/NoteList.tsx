@@ -98,15 +98,16 @@ export function NoteList(): JSX.Element {
 
   // Auto-scroll to the newest note after a save. Manual sort puts new notes
   // at the END of the list (highest ord), so scroll to that row via the
-  // virtualizer — not to the top.
+  // virtualizer — not to the top. The flag is consumed ONLY once the note
+  // actually appears in hits: on the first pass refresh() has not landed yet,
+  // and burning the flag then would skip the scroll entirely.
   const justCreatedId = useNotesStore((s) => s.justCreatedId);
   useEffect(() => {
     if (justCreatedId == null) return;
     const hitIndex = hits.findIndex((h) => h.id === justCreatedId);
-    if (hitIndex >= 0) {
-      setFocusedIndex(hitIndex);
-      rowVirtualizer.scrollToIndex(getRowIndexForHitIndex(hitIndex), { align: 'center' });
-    }
+    if (hitIndex < 0) return;
+    setFocusedIndex(hitIndex);
+    rowVirtualizer.scrollToIndex(getRowIndexForHitIndex(hitIndex), { align: 'center' });
     useNotesStore.setState({ justCreatedId: null });
   }, [justCreatedId, hits, getRowIndexForHitIndex, rowVirtualizer]);
 
